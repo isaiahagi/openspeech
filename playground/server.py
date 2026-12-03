@@ -285,9 +285,14 @@ def make_handler(engine: Engine):
 
 
 def default_checkpoint(root: Path) -> Path:
-    marker = root / "quality-stage-b" / "selected.json"
-    if marker.is_file():
-        return (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
+    """The most recently written selected.json under the checkpoint root wins."""
+    for marker in sorted(root.rglob("selected.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+        try:
+            path = (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
+        except (OSError, ValueError, KeyError):
+            continue
+        if path.is_file():
+            return path
     return (root / "latest.pt").resolve()
 
 
@@ -297,7 +302,7 @@ def main() -> None:
                         help="Bind address; keep 127.0.0.1 locally (0.0.0.0 only inside a container)")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints")
-    parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the selected Phase A one)")
+    parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the newest selected.json)")
     parser.add_argument("--vocoder", type=Path, default=ROOT / "checkpoints/hifigan/generator_v1")
     parser.add_argument("--vocoder-config", type=Path, default=ROOT / "checkpoints/hifigan/config_v1.json")
     parser.add_argument("--threads", type=int, default=2, help="CPU threads for inference (keep low while training)")

@@ -47,8 +47,8 @@ def evaluate(args: argparse.Namespace) -> None:
                     DataConfig(**raw["data"]), TrainingConfig(**raw["training"]))
     manifest, fingerprint = load_manifest(args.cache, config)
     expected = state.get("cache_manifest_sha256")
-    if expected and fingerprint != expected:
-        raise ValueError("Evaluation cache does not match checkpoint provenance")
+    if expected and fingerprint != expected and not args.cross_cache:
+        raise ValueError("Evaluation cache does not match checkpoint provenance (see --cross-cache)")
     if state["vocabulary"] != manifest["vocabulary"]:
         raise ValueError("Checkpoint/cache vocabulary mismatch")
     model = OpenSpeech(config.model, len(state["vocabulary"]), config.audio.n_mels)
@@ -178,6 +178,9 @@ def main() -> None:
     parser.add_argument("--word-model-cache", type=Path, default=Path("cache/whisper"))
     parser.add_argument("--modes", nargs="+", choices=MODES, default=MODES[:4])
     parser.add_argument("--threads", type=int, default=4, choices=range(1, 9))
+    parser.add_argument("--cross-cache", action="store_true",
+                        help="Evaluate on a different cache (same vocabulary required); held-out clips are "
+                             "still checked against the checkpoint's own training IDs")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     evaluate(args)

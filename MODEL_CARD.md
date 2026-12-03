@@ -26,14 +26,16 @@ production-ready.
 
 ## Training data
 
-- **Current local checkpoint** (`quality-stage-b/step-10000.pt`, selected):
-  585 LJSpeech 1.1 clips (about 62 minutes) from the alignment-screened
-  950-clip subset, 10,000 optimizer updates. It was warm-started from the
-  0.1.2 update-1,252 run and trained from random initialization before that.
-- **Next stage (Phase B):** the full LJSpeech 1.1 corpus (13,100 clips,
-  23.9 h, archive SHA-256 verified). It is split by transcript into frozen
-  train, 315-clip development and 400-clip final test sets
-  (`configs/splits/`). Forced alignment of the full corpus is in progress.
+- **Current local checkpoint** (`phase-b/step-06000.pt`, selected): Phase B
+  session 1, 6,000 updates on the full LJSpeech 1.1 training split (9,803
+  clips, 17.5 h; about 3.8 passes). It was warm-started from Phase A
+  (`quality-stage-b/step-10000.pt`: 10,000 updates on 585 clips, about one
+  hour), which descends from a random initialization in 0.1.x.
+- **Splits:** of 13,100 clips (23.9 h, archive SHA-256 verified), 10,377
+  passed alignment. They are split by transcript into train, a 273-clip
+  development set used for checkpoint selection, and a 301-clip final test
+  set kept sealed in a separate file (`configs/splits/`). Phase B training
+  continues toward 25,000+ updates.
 
 LJSpeech is a single-reader, US public-domain audiobook corpus, distributed
 separately. Durations come from wav2vec2 eSpeak CTC alignment with a
@@ -51,25 +53,33 @@ phones). On 36 development prompts:
 | System (measured locally, same prompts and scorer) | WER | CER | PER | RTF | Peak RAM |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | OpenSpeech 0.1.2 update 1,252 | 25.6% | 14.0% | 18.8% | — | — |
-| **OpenSpeech @10,000 (selected)** | 9.1% | 3.7% | 6.8% | 0.345 | 671 MiB |
+| OpenSpeech Phase A @10,000 (585 clips) | 9.1% | 3.7% | 6.8% | 0.345 | 671 MiB |
+| **OpenSpeech Phase B @6,000 (selected)** | 2.3% | 1.1% | 4.6% | 0.346 | 641 MiB |
 | Piper LJSpeech medium | 4.0% | 1.3% | 10.0% | 0.038 | 385 MiB |
 | Kokoro-82M (af_heart) | 2.6% | 1.1% | 8.0% | 0.378 | 1,407 MiB |
 
-- On these prompts, OpenSpeech's word error is clearly higher than both
-  competitors'. Its lower PER reflects that it is trained to reproduce the
-  scorer's eSpeak phones; it does not mean better pronunciation.
-- On ten held-out recordings, phone/word error was 6.4% / 12.6%. Held-out
-  pitch error *rose* during training (log-F0 MAE 0.166 → 0.186), which
-  indicates the prosody predictors overfit the small subset.
+- On these prompts, Phase B's automated intelligibility is level with the
+  competitors'. That is parity, not superiority: the gaps are a few words out
+  of about 290, and the same prompts also chose the checkpoint. Its lower PER
+  reflects training on the scorer's eSpeak phones; it does not mean better
+  pronunciation.
+- On the 273 held-out dev recordings (Whisper tiny.en), Phase B @6,000 scored
+  9.1% WER and 4.6% PER, against 10.8% and 5.6% for Phase A. Pitch error
+  (log-F0 MAE 0.188 → 0.165) and duration error (1.77 → 1.52 frames/phone)
+  also fell.
+- The full corpus removed the prosody overfitting seen on the small subset.
+  The ratio of dev to training loss for pitch, voicing and energy fell from
+  2.8–4.7× to 1.04–1.06×.
 - The final test prompts and the full-corpus test split have not been used.
 - **Human listening ratings are pending.** A blind listening kit exists, but
   no ratings have been collected, so no naturalness claim is made.
 
 ## Known limitations
 
-- Trained on about one hour of one speaker. Intonation is flat: questions do
-  not reliably rise. Rhythm is compressed at punctuation (the shortest pauses
-  of the systems measured).
+- One speaker, one corpus, and only 6,304 of a planned 50,000+ updates so
+  far. Rhythm is compressed at punctuation: pauses are the shortest of the
+  systems measured (0.10 s mean longest pause against 0.17–0.24 s).
+  Naturalness is unmeasured.
 - Errors cluster in dense consonant clusters, sibilant sequences, rare words
   and short function words.
 - Text expansion is rule-based. It covers currency, years, seven-digit phone

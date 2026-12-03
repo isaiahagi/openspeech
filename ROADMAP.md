@@ -19,7 +19,7 @@ Where OpenSpeech is headed. Plans change, nothing here is a promise or a date.
 ## Now
 
 - [ ] **Full-corpus training and quality evaluation**
-  Scale past the pilot and get real, repeatable quality numbers. Full-corpus alignment is in progress.
+  Scale past the pilot and get real, repeatable quality numbers. The full corpus is prepared and the first Phase B training session is done; training continues.
 
 ## Coming soon
 

@@ -85,25 +85,26 @@ python -m scripts.prepare_corpus manifest
 There are 64 standard prompts in `configs/eval_prompts.json`, including a sealed final set. Synthesis is text-only: no reference timing, pitch or pauses. One scorer runs the same pinned recognizers on every system and exports JSON and CSV.
 
 ```powershell
-python -m scripts.synthesize_prompts --checkpoint checkpoints/quality-stage-b/step-10000.pt --system openspeech-a10000 --output benchmark
+python -m scripts.synthesize_prompts --checkpoint checkpoints/phase-b/step-06000.pt --system openspeech-b6000 --output benchmark
 python -m scripts.score_benchmark benchmark
-python -m scripts.make_listening_test benchmark --systems openspeech-a10000 piper-ljspeech-medium kokoro-af_heart --output listening-kit
+python -m scripts.make_listening_test benchmark --systems openspeech-b6000 piper-ljspeech-medium kokoro-af_heart --output listening-kit
 ```
 
 Competitor setup is in [`benchmarks/README.md`](benchmarks/README.md).
 
 ### Results
 
-These are text-only numbers on 36 dev prompts, all measured on the same PC with the same scorer. OpenSpeech is still behind both competitors.
+These are text-only numbers on 36 dev prompts, all measured on the same PC with the same scorer. After one 2-hour session on the full corpus, OpenSpeech is level with the competitors on automated intelligibility. That's level, not better: the gaps are a few words, and the same prompts were used to pick the checkpoint.
 
 | System | WER | CER | RTF | Peak RAM |
 | --- | --- | --- | --- | --- |
 | OpenSpeech, 1,252 updates | 25.6% | 14.0% | n/a | n/a |
-| **OpenSpeech, 10,000 updates** | **9.1%** | **3.7%** | 0.345 | 671 MiB |
+| OpenSpeech, 10,000 updates (585 clips) | 9.1% | 3.7% | 0.345 | 671 MiB |
+| **OpenSpeech, full corpus + 6,000 updates** | **2.3%** | **1.1%** | 0.346 | 641 MiB |
 | Piper LJSpeech medium | 4.0% | 1.3% | 0.038 | 385 MiB |
 | Kokoro-82M | 2.6% | 1.1% | 0.378 | 1,407 MiB |
 
-OpenSpeech has trained on about an hour of audio so far, and the pitch prediction overfits it. Human listening ratings are still pending. Details are in [003 natural speech](research/experiments/003-natural-speech.md), with earlier runs in [002](research/experiments/002-speech-quality.md) and [001](research/experiments/001-training-readiness.md).
+Training on the full corpus (9,803 clips, 17.5 h) also fixed the pitch overfitting seen on the one-hour subset. Pauses are still too short, and human listening ratings are pending. Details are in [003 natural speech](research/experiments/003-natural-speech.md), with earlier runs in [002](research/experiments/002-speech-quality.md) and [001](research/experiments/001-training-readiness.md).
 
 ### Specs
 
@@ -120,7 +121,7 @@ OpenSpeech has trained on about an hour of audio so far, and the pitch predictio
 - Single speaker, American English only.
 - No explicit punctuation modeling. Short inputs only, no long-text segmentation.
 - Out-of-vocabulary phones throw an error.
-- Trained on about one hour so far. Intonation is flat, and full-corpus training is still to do.
+- Early in full-corpus training (6,304 updates). Pauses at punctuation are too short.
 
 ### Roadmap
 
@@ -130,7 +131,8 @@ OpenSpeech has trained on about an hour of audio so far, and the pitch predictio
 - [x] Small-subset training, resume and first synthesis
 - [x] Memory-safe long training, text-only benchmark and competitor baselines
 - [x] Full LJSpeech download and frozen splits
-- [ ] Full-corpus alignment and training (in progress)
+- [x] Full-corpus alignment and features (10,377 clips)
+- [ ] Phase B full-corpus training (first 2-hour session done, continuing)
 - [ ] Human listening evaluation
 
 ### License

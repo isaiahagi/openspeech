@@ -3,8 +3,9 @@
 Status: **in progress.** This session completed Phase A on the original
 585-clip dataset and acquired and verified the full corpus. It also built
 the Phase B data pipeline, the evaluation and benchmark suite, and the
-blind listening kit. Full-corpus alignment had started at the time of
-writing. No Phase B or Phase C training has run yet. Numbers marked
+blind listening kits. Full-corpus preprocessing and the first 2-hour Phase B
+session (6,304 updates) are complete (Section 12). Phase B continues; no
+Phase C training has run. Numbers marked
 *measured* come from this machine in this session. Everything else is
 cited.
 
@@ -430,8 +431,13 @@ real LJSpeech recordings as anchors.
 - `python -m scripts.score_listening "<kit folder>"` aggregates the returned
   `ratings-*.json` files into means with 95% intervals.
 
-Status: **pending: 0 listeners, no ratings collected.** No subjective score
-is reported anywhere in this log.
+A second kit, `kit-2026-12-03-phase-b/` (36 clips, same seed and
+protocol), compares Phase B @6,000, Phase A @10,000, Piper medium and
+Kokoro, with the same 4 real anchors. The anchors are dev recordings, absent
+from both the Phase B training set and the final test split.
+
+Status of both kits: **pending: 0 listeners, no ratings collected.** No
+subjective score is reported anywhere in this log.
 
 ## 11. Audio samples
 
@@ -439,7 +445,10 @@ is reported anywhere in this log.
 `SOURCES.txt` naming the exact system, checkpoint or weights, conditioning
 and normalization.
 
-- `OpenSpeech 0.2.0/phase-a-update-10000 (selected)/`: 36 prompts.
+- `OpenSpeech 0.2.0/phase-b-update-6000 (selected)/`: 36 prompts from the
+  selected Phase B checkpoint. `phase-b-update-3000/` and
+  `phase-b-update-6304/` hold the other candidates, and
+  `phase-a-update-10000/` the Phase A selection.
 - `Previous Models/`: 0.1.2 @1,252, Phase A @2,500 / 5,000 / 7,500, and
   byte-identical copies of the earlier session's comparison WAVs.
 - `Competitor Samples/`: Piper medium and high, Kokoro af_heart.
@@ -451,45 +460,138 @@ and normalization.
 
 All OpenSpeech audio here was synthesized from text only.
 
-## 12. Phase B — full-corpus baseline (prepared, not yet trained)
+## 12. Phase B — full-corpus baseline, session 1 (H3)
 
-Alignment of the 12,246 remaining clips started at the end of this session
-(`alignments/align-session-1.log`). Throughput was 4.3 s/clip over the
-first 50 clips, while competing with memory pauses and a smoke test. It was
-about 1.2 s/clip over clips 50–150 once uncontended, which puts the
-remaining alignment at about 4 hours.
-Rejection statistics and accepted duration will be filled in from
-`cache/ljspeech-full/stats.json` when the manifest is built. No Phase B
-updates have run.
+### Corpus preparation
 
-Planned configuration: `configs/openspeech_0.2.0_full.yaml`, the identical
-architecture.
+Forced alignment of the 12,246 remaining clips took 14,426 s, about 1.18 s
+per clip once uncontended; the 854 decisions from the earlier 950-clip run
+were reused. Then came features (3 workers, 0.40 s/clip wall time, about
+70 minutes) and the manifest (`cache/ljspeech-full/stats.json`).
 
-- Warm start from Phase A @10,000 through the validated vocabulary migration.
-  Rows for shared symbols are copied exactly; new symbols start at the mean
-  embedding. The migrated model must reproduce the source model's mel and
-  durations bit-for-bit on shared phones, or training refuses to start. A
-  smoke test passed this check, along with bucketed batching, the cosine
-  schedule and a mid-run resume.
-- Fresh AdamW, peak 3e-4, 500-update warmup, cosine to 10% at 50,000 updates.
-- 4,000-frame buckets, 6 threads.
-- Dev-split validation every 1,000 updates; checkpoints selected on dev
-  intelligibility.
-- **Prosody overfitting check (H3):** compare the train/dev gap for voicing,
-  pitch and energy at matched updates against Section 7. If a large gap
-  persists on 20× more data, consider phone-level pitch and energy
-  (FastPitch-style) as the first Phase C ablation.
+| | Clips | Audio |
+| --- | ---: | ---: |
+| LJSpeech 1.1 metadata | 13,100 | 23.9 h |
+| Alignment accepted | 10,377 (79.2%) | 18.5 h |
+| Rejected: weak forced path (mean or minimum phone posterior gate) | 2,712 | |
+| Rejected: greedy phone error above 35% | 11 | |
+| **Train** | **9,803** | **17.5 h** (5.42M frames) |
+| Dev (model selection) | 273 of 315 | 29 min |
+| Final test (sealed) | 301 of 400 | 32 min |
 
-**Compute estimate.** Assuming about 76% alignment acceptance (the 0.1.2
-rate) and about 570 frames per clip, Phase B trains on roughly 9,300 clips,
-about 5.3M frames per epoch. At 2,900 frames/s that is about 30 min per
-epoch, or about 1,500 updates per epoch at 1.14 s/update.
+The final test clips live only in `cache/ljspeech-full/test-split.json`,
+which neither training nor selection reads; overlap with the training cache
+is zero. A manifest bug was caught in a dry run before the real run: the
+first version put test clips in the training manifest, so the loader would
+have refused it (Section 14). The vocabulary is the same 56 phones as
+Phase A, so the warm start added no new symbols.
 
-| Target | Updates | CPU time | 2-hour sessions |
+### Training session 1
+
+`configs/openspeech_0.2.0_full.yaml`, unchanged architecture, warm start from
+Phase A @10,000 (migration check passed), fresh AdamW, peak LR 3e-4,
+500-update warmup, cosine toward 50,000 updates, 4,000-frame buckets, 6
+threads.
+
+| | |
+| --- | --- |
+| Updates | 6,304 (time limit, 7,100 s wall, 7,001 s optimizer) |
+| Passes over the training set | about 3.8 |
+| Speed | 1.11 s/update, 2,968 frames/s |
+| Gradient norm | 0.22–1.67, no clipped updates, no non-finite values |
+| Memory | peak working set 1,463 MiB; no pressure pauses; at least 2,833 MiB always available |
+
+Dev validation (reference-conditioned, 273 clips):
+
+| Update | Mel | Duration | Pitch | Energy | Voicing |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 (Phase A @10,000) | 0.772 | 0.067 | 0.056 | 0.412 | 0.561 |
+| 500 | 0.729 | 0.057 | 0.044 | 0.374 | 0.342 |
+| 1,000 | 0.709 | 0.056 | 0.044 | 0.353 | 0.333 |
+| 2,000 | 0.686 | 0.053 | 0.044 | 0.345 | 0.333 |
+| 3,000 | 0.673 | 0.052 | 0.043 | 0.341 | 0.327 |
+| 4,000 | 0.673 | 0.051 | 0.043 | 0.345 | 0.329 |
+| 5,000 | 0.656 | 0.051 | 0.042 | 0.339 | 0.325 |
+| 6,000 | **0.644** | **0.050** | **0.042** | 0.338 | 0.327 |
+
+### H3: the full corpus removes the prosody overfitting
+
+Ratio of dev loss to training loss (training loss averaged over the last
+500 updates):
+
+| | Duration | Pitch | Energy | Voicing |
+| --- | ---: | ---: | ---: | ---: |
+| Phase A @10,000 (585 clips) | 3.3× | 3.4× | 2.8× | 4.7× |
+| Phase B @6,000 (9,803 clips) | 1.03× | 1.04× | 1.05× | 1.06× |
+
+The train/dev gap that drove the Phase A pitch and voicing regression has
+essentially gone, with no architecture change. **H3 is supported.** The
+phone-level pitch and energy ablation planned for Phase C is no longer
+needed to fix overfitting. It may still help expressiveness and is
+deprioritized.
+
+### Text-only evaluation
+
+**36 dev and showcase prompts** (same benchmark directory and scorer as
+Section 9):
+
+| System | WER | CER | PER |
 | --- | ---: | ---: | ---: |
-| First evaluation point | 5,000 | ~1.6 h | 1 |
-| Short-term target | 25,000 | ~7.9 h | ~4 |
-| Long-term targets | 50,000 / 100,000 | ~16 h / ~32 h | ~8 / ~16 |
+| Phase A @10,000 | 9.1% | 3.7% | 6.8% |
+| Phase B @500 | 8.8% | 4.0% | 5.8% |
+| Phase B @1,000 | 6.0% | 2.6% | 5.0% |
+| Phase B @2,000 | 6.3% | 2.3% | **3.8%** |
+| Phase B @2,500 | 5.7% | 2.1% | 4.1% |
+| Phase B @3,000 | 2.8% | 1.5% | 4.3% |
+| Phase B @4,000 | 4.0% | 1.8% | 4.5% |
+| Phase B @5,000 | 4.3% | 1.5% | 4.2% |
+| **Phase B @6,000** | **2.3%** | **1.1%** | 4.6% |
+| Phase B @6,304 | 3.4% | 1.4% | 4.6% |
+| Piper LJSpeech medium | 4.0% | 1.3% | 10.0% |
+| Kokoro-82M (af_heart) | 2.6% | 1.1% | 8.0% |
+
+RTF (0.338–0.355) and peak RAM (624–642 MiB) are unchanged from Phase A.
+The mean longest pause stays at 0.10–0.11 s, against 0.17–0.24 s for the
+competitors.
+
+**273 dev recordings** (all held out from every OpenSpeech run; text only;
+Whisper tiny.en; prosody against the real recordings;
+`Benchmark Results/phase-b-dev-recordings-2026-12-03.json`):
+
+| Checkpoint | WER (4,430 words) | PER | Duration MAE | Voiced log-F0 MAE | Energy MAE | Voicing accuracy | Predicted / reference length |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Phase A @10,000 | 10.79% | 5.59% | 1.766 | 0.188 | 0.465 | 0.833 | 0.987 |
+| Phase B @3,000 | 8.78% | **4.50%** | 1.566 | 0.166 | 0.424 | 0.856 | 0.948 |
+| **Phase B @6,000** | 9.14% | 4.64% | 1.518 | **0.165** | **0.421** | 0.855 | 0.963 |
+| Phase B @6,304 | **8.74%** | 4.66% | **1.508** | 0.175 | 0.424 | **0.857** | 0.964 |
+
+Phase B improves every measure against Phase A on these recordings. Its
+gains are smaller than on the short prompts. Whisper tiny.en on long
+19th-century court sentences has its own error floor, which was not
+measured on the original recordings.
+
+**Selection:** update **6,000**
+(`checkpoints/phase-b/selected.json`). Across the seven development
+measures its rank sum is 12.5, against 14 for 3,000 and 15.5 for 6,304. The
+three candidates are within sampling noise on the 273-clip set; 6,000 leads
+on the prompts and on held-out pitch error. The final test prompts and the
+test split were not used.
+
+**Interpretation, limited to what was measured.** On the 36 dev prompts,
+Phase B @6,000 has the lowest word error measured here: 2.3%, against 2.6%
+for Kokoro and 4.0% for Piper medium. On roughly 290 words those
+differences are 1–5 words. The same prompts also chose the checkpoint, which
+biases its score down. This is evidence of parity in automated
+intelligibility on these prompts, **not** a claim that OpenSpeech
+outperforms Kokoro or Piper. Naturalness is unmeasured: a new blind kit
+(Section 10) is ready, with ratings pending. An unbiased comparison needs the
+sealed final prompts, which are reserved for the end of Phase B.
+
+### Remaining Phase B plan
+
+Continue with `--resume checkpoints/phase-b/step-06304.pt` in 2-hour
+sessions (about 6,000 updates each). Evaluate on dev every session, and use
+the final set once, when Phase B ends.
 
 ## 13. Model-size direction (Nano / Small / Base)
 
@@ -529,6 +631,14 @@ The evidence does not yet justify a larger model:
   the counter now uses the state dict.
 - Phase A was not run past 10,000 and will not be extended (user decision,
   supported by Section 7).
+- The first `prepare_corpus manifest` wrote the final-test clips into the
+  training manifest, which `load_manifest` rejects. A dry run on the partly
+  aligned corpus caught it before the real run. Test clips now go to a
+  separate `test-split.json`.
+- The 273-clip evaluation of Phase A @10,000 was first refused because its
+  checkpoint came from a different cache. `evaluate_quality --cross-cache`
+  now allows this when the vocabulary is identical, and still checks that
+  every held-out clip is absent from that checkpoint's own training IDs.
 
 ## 15. Reproducibility
 
@@ -560,19 +670,23 @@ python -m scripts.benchmark_training --cache cache/ljspeech-950-screened --outpu
 
 ## 16. Remaining limitations and next experiments
 
-1. **Finish full-corpus preprocessing.** Alignment is resumable with
-   `python -m scripts.prepare_corpus align --threads 6`. Then run `features`
-   and `manifest`, and record acceptance and rejection statistics.
-2. **Phase B sessions.** Train toward 25,000 updates; evaluate at 5k / 10k / 25k
-   on dev prompts and the 315-clip dev split, then decide on 50k+.
-3. **Answer H3.** Does 20× more data close the prosody train/dev gap?
-   Optionally add a fresh-initialization control at a matched 5,000 updates,
-   to separate the warm-start effect from the data effect.
-4. **First Phase C ablation if the gap persists:** phone-level pitch and
-   energy targets. Then a residual post-net or a multi-resolution spectral
-   loss against over-smoothing. One change at a time, under matched compute.
-5. **Collect real listening ratings** with the kit before any naturalness claim.
-6. **Scorer refinement:** score WER against the expanded text and add a
-   stronger English ASR as a second opinion.
+1. **Continue Phase B** with `--resume checkpoints/phase-b/step-06304.pt` in
+   2-hour sessions toward 25,000 updates. Evaluate on the dev prompts and the
+   273 dev recordings each session, then decide on 50k+. 6,304 of the
+   50,000–100,000-update target is done.
+2. **Use the sealed final set once** at the end of Phase B, for an unbiased
+   comparison with Piper and Kokoro.
+3. **Collect real listening ratings** with `kit-2026-12-03-phase-b` before
+   any naturalness claim.
+4. **Rhythm at punctuation:** pauses are still the shortest of the systems
+   measured (0.10 s mean longest pause). Measure pause placement against the
+   dev recordings, then consider punctuation-aware pause modeling as the
+   first Phase C ablation. H3 removed the need for the phone-level prosody
+   ablation as an overfitting fix.
+5. **Optional control:** fresh initialization at a matched 6,000 updates on
+   the full corpus, to separate the warm-start effect from the data effect.
+6. **Scorer refinement:** score WER against the expanded text, measure
+   Whisper's floor on the original dev recordings, and add a stronger
+   English ASR as a second opinion.
 7. **Efficiency:** evaluate a lighter vocoder. It dominates CPU inference
    time and RAM.
