@@ -1,0 +1,46 @@
+"""Playground safety checks that need no model weights."""
+
+import argparse
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from playground import server
+
+
+class PlaygroundTests(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp(dir=server.ROOT / "checkpoints")) if (server.ROOT / "checkpoints").is_dir() \
+            else Path(tempfile.mkdtemp(dir=server.ROOT))
+        (self.root / "run").mkdir()
+        (self.root / "run" / "step-00010.pt").write_bytes(b"x")
+        (self.root / "run" / "selected.json").write_text(
+            '{"selected": "%s"}' % (self.root / "run" / "step-00010.pt").relative_to(server.ROOT).as_posix())
+        self.engine = server.Engine(argparse.Namespace(checkpoint_root=self.root.resolve(), min_free_mib=1024))
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.root)
+
+    def test_discovers_new_checkpoints_and_selection(self):
+        items = self.engine.checkpoints()
+        self.assertEqual([(i["name"], i["selected"]) for i in items], [("step-00010", True)])
+        (self.root / "run" / "step-00020.pt").write_bytes(b"x")
+        self.assertEqual(len(self.engine.checkpoints()), 2)  # no restart needed
+
+    def test_rejects_paths_outside_checkpoint_root(self):
+        for bad in ("README.md", "../README.md", str(self.root.relative_to(server.ROOT) / "run" / "missing.pt")):
+            with self.assertRaises(ValueError):
+                self.engine.resolve(bad)
+        self.engine.resolve((self.root / "run" / "step-00010.pt").relative_to(server.ROOT).as_posix())
+
+    def test_memory_gate(self):
+        with mock.patch.object(server, "available_mib", return_value=1500):
+            with self.assertRaises(server.MemoryTooLow):
+                self.engine.require(server.LOAD_ESTIMATE_MIB, "load")
+            self.engine.require(server.GENERATE_ESTIMATE_MIB, "generate")
+
+
+if __name__ == "__main__":
+    unittest.main()

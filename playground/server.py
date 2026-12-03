@@ -1,0 +1,330 @@
+"""OpenSpeech Playground: a minimal local web UI for a trained OpenSpeech checkpoint.
+
+Runs on 127.0.0.1 only, with the Python standard library as the web server and
+OpenSpeech's own acoustic model and the local HiFi-GAN V1 vocoder for synthesis.
+No external TTS service is contacted. The core package is used read-only.
+
+Checkpoints are discovered by scanning --checkpoint-root on every request, so new
+checkpoints (e.g. Phase B) appear in the UI without restarting or rebuilding.
+
+Memory safety: before loading a model or generating, available system RAM must
+exceed --min-free-mib plus an estimate of what the step needs, so training and
+preprocessing keep their headroom. An idle model is unloaded after
+--idle-unload-minutes. The process runs at below-normal CPU priority.
+
+  python -m playground.server            # then open http://127.0.0.1:7860
+"""
+
+import argparse
+import gc
+import hashlib
+import io
+import json
+import re
+import sys
+import threading
+import time
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import numpy as np
+import psutil
+import soundfile as sf
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))  # so `scripts.inference` resolves from any working directory
+STATIC = Path(__file__).resolve().parent / "static"
+BRAND = ROOT / "brand"
+MAX_TEXT = 600
+LOAD_ESTIMATE_MIB = 750       # model + vocoder + checkpoint read, measured peak ~670 MiB
+GENERATE_ESTIMATE_MIB = 250   # activations for a long sentence
+CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+                 ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
+                 ".png": "image/png", ".ico": "image/x-icon"}
+
+
+class MemoryTooLow(RuntimeError):
+    pass
+
+
+def available_mib() -> float:
+    return psutil.virtual_memory().available / 1024**2
+
+
+def sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+class Engine:
+    """Holds at most one loaded checkpoint; every model operation is serialized."""
+
+    def __init__(self, args: argparse.Namespace):
+        self.args = args
+        self.lock = threading.Lock()
+        self.model = self.vocoder = self.vocabulary = self.config = self.audio = self.phonemize = None
+        self.info: dict | None = None
+        self.last_used = time.monotonic()
+        self.unloaded_reason: str | None = None
+
+    # --- discovery -------------------------------------------------------------------------
+    def selected_paths(self) -> set[Path]:
+        chosen = set()
+        for marker in self.args.checkpoint_root.rglob("selected.json"):
+            try:
+                chosen.add((ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve())
+            except (OSError, ValueError, KeyError):
+                continue
+        return chosen
+
+    def checkpoints(self) -> list[dict]:
+        chosen = self.selected_paths()
+        items = []
+        for path in self.args.checkpoint_root.rglob("*.pt"):
+            if "hifigan" in path.parts:
+                continue
+            stat = path.stat()
+            items.append({"path": path.resolve().relative_to(ROOT).as_posix(), "group": path.parent.name,
+                          "name": path.stem, "mib": round(stat.st_size / 1024**2, 1),
+                          "modified": stat.st_mtime, "selected": path.resolve() in chosen})
+        return sorted(items, key=lambda item: (item["group"], item["name"]))
+
+    def resolve(self, relative: str) -> Path:
+        path = (ROOT / relative).resolve()
+        root = self.args.checkpoint_root.resolve()
+        if path.suffix != ".pt" or root not in path.parents or not path.is_file():
+            raise ValueError("Choose a checkpoint listed by the playground")
+        return path
+
+    # --- memory gate -----------------------------------------------------------------------
+    def require(self, needed_mib: float, action: str) -> None:
+        free = available_mib()
+        if free < self.args.min_free_mib + needed_mib:
+            raise MemoryTooLow(
+                f"Not enough free RAM to {action}: {free:.0f} MiB available, "
+                f"{self.args.min_free_mib + needed_mib:.0f} MiB needed to keep "
+                f"{self.args.min_free_mib} MiB for training and preprocessing. Try again later.")
+
+    # --- model lifecycle -------------------------------------------------------------------
+    def _unload(self, reason: str) -> None:
+        self.model = self.vocoder = self.vocabulary = self.config = self.audio = None
+        self.info, self.unloaded_reason = None, reason
+        gc.collect()
+
+    def load(self, path: Path) -> dict:
+        import torch
+        from openspeech import __version__
+        from openspeech.config import AudioConfig, ModelConfig
+        from openspeech.models import OpenSpeech
+        from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
+        from openspeech.training.checkpoint import load_checkpoint
+        from openspeech.vocoder.hifigan import HiFiGAN
+
+        with self.lock:
+            if self.info and self.info["path"] == path.relative_to(ROOT).as_posix():
+                return self.info
+            self._unload("replaced")
+            self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
+            torch.set_num_threads(self.args.threads)
+            state = load_checkpoint(path)
+            audio = AudioConfig(**state["config"]["audio"])
+            config = ModelConfig(**state["config"]["model"])
+            vocabulary = Vocabulary(state["vocabulary"])
+            model = OpenSpeech(config, len(vocabulary.symbols), audio.n_mels)
+            model.load_state_dict(state["model"], strict=True)
+            model.eval()
+            info = {
+                "path": path.relative_to(ROOT).as_posix(), "name": path.stem, "group": path.parent.name,
+                "package_version": __version__, "checkpoint_version": state.get("version"),
+                "kind": state.get("kind"), "updates": state.get("updates"),
+                "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
+                "training_clips": len(state.get("training_ids") or []) or None,
+                "vocabulary_size": len(vocabulary.symbols),
+                "acoustic_parameters": sum(p.numel() for p in model.parameters()),
+                "sample_rate": audio.sample_rate, "sha256": sha256(path),
+                "selected": path.resolve() in self.selected_paths(),
+            }
+            del state
+            vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
+            info["vocoder"] = "HiFi-GAN V1 (LJSpeech, 22.05 kHz)"
+            info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
+            if self.phonemize is None:
+                self.phonemize = EnglishPhonemizer(expand=True)
+            self.model, self.vocoder, self.vocabulary, self.config, self.audio = (
+                model, vocoder, vocabulary, config, audio)
+            self.info, self.unloaded_reason, self.last_used = info, None, time.monotonic()
+            gc.collect()
+            return info
+
+    def synthesize(self, text: str) -> tuple[bytes, dict]:
+        import torch
+        from scripts.inference import prepare_input
+
+        text = " ".join(text.split())
+        if not text:
+            raise ValueError("Enter some text")
+        if len(text) > MAX_TEXT:
+            raise ValueError(f"Keep text under {MAX_TEXT} characters")
+        if self.info is None:
+            self.load(self.args.default_checkpoint_path)
+        with self.lock:
+            if self.model is None:
+                raise RuntimeError("The model was unloaded; generate again to reload it")
+            self.require(GENERATE_ESTIMATE_MIB, "generate speech")
+            started = time.perf_counter()
+            with torch.inference_mode():
+                ids = prepare_input(text, self.phonemize, self.vocabulary, self.config.max_phonemes)
+                mel = self.model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
+                wave = self.vocoder.synthesize(mel).clamp(-1, 1).numpy()
+            seconds = time.perf_counter() - started
+            self.last_used = time.monotonic()
+        buffer = io.BytesIO()
+        sf.write(buffer, wave.astype(np.float32), self.audio.sample_rate, format="WAV", subtype="PCM_16")
+        duration = len(wave) / self.audio.sample_rate
+        return buffer.getvalue(), {"generation_seconds": seconds, "audio_seconds": duration,
+                                   "rtf": seconds / duration if duration else None,
+                                   "phones": len(ids) - 2, "checkpoint": self.info["path"]}
+
+    def unload_when_idle(self) -> None:
+        while True:
+            time.sleep(15)
+            if self.model is not None and time.monotonic() - self.last_used > self.args.idle_unload_minutes * 60:
+                if self.lock.acquire(blocking=False):
+                    try:
+                        self._unload("idle")
+                    finally:
+                        self.lock.release()
+
+    def status(self) -> dict:
+        return {"loaded": self.info, "unloaded_reason": self.unloaded_reason,
+                "default_checkpoint": self.args.default_checkpoint_path.relative_to(ROOT).as_posix(),
+                "available_mib": round(available_mib()), "min_free_mib": self.args.min_free_mib,
+                "load_needs_mib": self.args.min_free_mib + LOAD_ESTIMATE_MIB,
+                "generate_needs_mib": self.args.min_free_mib + GENERATE_ESTIMATE_MIB,
+                "process_mib": round(psutil.Process().memory_info().rss / 1024**2),
+                "threads": self.args.threads, "max_text": MAX_TEXT,
+                "idle_unload_minutes": self.args.idle_unload_minutes}
+
+
+def make_handler(engine: Engine):
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "OpenSpeechPlayground"
+
+        def log_message(self, fmt, *values):  # quieter console: one line per API call
+            if self.path.startswith("/api/"):
+                print(f"{self.command} {self.path} {values[1] if len(values) > 1 else ''}", flush=True)
+
+        def send(self, status: int, body: bytes, content_type: str, headers: dict | None = None) -> None:
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            for key, value in (headers or {}).items():
+                self.send_header(key, value)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def json(self, status: int, payload) -> None:
+            self.send(status, json.dumps(payload).encode(), "application/json")
+
+        def file(self, path: Path) -> None:
+            if not path.is_file() or path.suffix not in CONTENT_TYPES:
+                self.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+            else:
+                self.send(HTTPStatus.OK, path.read_bytes(), CONTENT_TYPES[path.suffix])
+
+        def do_GET(self) -> None:
+            route = self.path.split("?", 1)[0]
+            if route == "/":
+                self.file(STATIC / "index.html")
+            elif re.fullmatch(r"/static/[\w.-]+", route):
+                self.file(STATIC / route.rsplit("/", 1)[1])
+            elif re.fullmatch(r"/brand/[\w.-]+\.(svg|png|ico)", route):
+                self.file(BRAND / route.rsplit("/", 1)[1])
+            elif route == "/api/status":
+                self.json(HTTPStatus.OK, engine.status())
+            elif route == "/api/checkpoints":
+                self.json(HTTPStatus.OK, {"checkpoints": engine.checkpoints()})
+            else:
+                self.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+
+        def do_POST(self) -> None:
+            # Requiring a JSON body forces a CORS preflight, so other websites cannot drive the model.
+            if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                return self.json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Send application/json"})
+            length = int(self.headers.get("Content-Length") or 0)
+            if length > 16_384:
+                return self.json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request too large"})
+            try:
+                body = json.loads(self.rfile.read(length) or b"{}")
+                if self.path == "/api/load":
+                    self.json(HTTPStatus.OK, engine.load(engine.resolve(str(body.get("checkpoint", "")))))
+                elif self.path == "/api/synthesize":
+                    audio, meta = engine.synthesize(str(body.get("text", "")))
+                    self.send(HTTPStatus.OK, audio, "audio/wav",
+                              {"X-OpenSpeech-Meta": json.dumps(meta)})
+                elif self.path == "/api/unload":
+                    with engine.lock:
+                        engine._unload("manual")
+                    self.json(HTTPStatus.OK, engine.status())
+                else:
+                    self.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
+            except MemoryTooLow as error:
+                self.json(HTTPStatus.SERVICE_UNAVAILABLE, {"error": str(error), "memory": True})
+            except (ValueError, json.JSONDecodeError) as error:
+                self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
+            except Exception as error:  # surface, don't crash the server
+                self.json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(error).__name__}: {error}"})
+
+    return Handler
+
+
+def default_checkpoint(root: Path) -> Path:
+    marker = root / "quality-stage-b" / "selected.json"
+    if marker.is_file():
+        return (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
+    return (root / "latest.pt").resolve()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--port", type=int, default=7860)
+    parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints")
+    parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the selected Phase A one)")
+    parser.add_argument("--vocoder", type=Path, default=ROOT / "checkpoints/hifigan/generator_v1")
+    parser.add_argument("--vocoder-config", type=Path, default=ROOT / "checkpoints/hifigan/config_v1.json")
+    parser.add_argument("--threads", type=int, default=2, help="CPU threads for inference (keep low while training)")
+    parser.add_argument("--min-free-mib", type=int, default=1024,
+                        help="RAM that must stay free for other work after loading or generating")
+    parser.add_argument("--idle-unload-minutes", type=float, default=5)
+    args = parser.parse_args()
+    args.checkpoint_root = args.checkpoint_root.resolve()
+    args.default_checkpoint_path = (args.checkpoint.resolve() if args.checkpoint
+                                    else default_checkpoint(args.checkpoint_root))
+    for label, path in (("checkpoint", args.default_checkpoint_path), ("vocoder", args.vocoder),
+                        ("vocoder config", args.vocoder_config)):
+        if not path.is_file():
+            parser.error(f"Missing {label}: {path}")
+    try:  # yield the CPU to training and preprocessing
+        process = psutil.Process()
+        process.nice(psutil.BELOW_NORMAL_PRIORITY_CLASS if psutil.WINDOWS else 10)
+    except (psutil.Error, AttributeError):
+        pass
+    engine = Engine(args)
+    threading.Thread(target=engine.unload_when_idle, daemon=True).start()
+    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(engine))
+    print(f"OpenSpeech Playground on http://127.0.0.1:{args.port}  "
+          f"(default {args.default_checkpoint_path.relative_to(ROOT)}; model loads on first use)", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

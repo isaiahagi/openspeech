@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>OpenSpeech Playground</title>
+  <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="top">
+    <img class="lockup" src="/brand/lockup-transparent-white.svg" alt="OpenSpeech" />
+    <span class="tag">Playground <span id="pkg-version" class="mono"></span></span>
+  </header>
+
+  <main>
+    <section class="panel" aria-labelledby="text-label">
+      <label id="text-label" for="text" class="label">Text</label>
+      <textarea id="text" rows="5" maxlength="600" spellcheck="true"
+        placeholder="Type something for OpenSpeech to say.">The quick brown fox jumps over the lazy dog.</textarea>
+      <div class="examples" aria-label="Example sentences">
+        <button type="button" class="chip">Could you call me back after three o'clock?</button>
+        <button type="button" class="chip">The museum opens at nine, and tickets cost $12.50.</button>
+        <button type="button" class="chip">Small models can still sound clear and natural.</button>
+      </div>
+      <div class="row">
+        <span id="count" class="muted mono">0 / 600</span>
+        <span class="muted hint">Ctrl + Enter</span>
+        <button id="generate" type="button" class="primary">Generate speech</button>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="out-label" aria-live="polite">
+      <div class="label" id="out-label">Output</div>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p id="empty" class="muted">Generated audio appears here.</p>
+      <div id="result" hidden>
+        <audio id="player" controls preload="auto"></audio>
+        <dl class="stats">
+          <div><dt>Generation time</dt><dd id="gen-time" class="mono">—</dd></div>
+          <div><dt>Audio length</dt><dd id="audio-len" class="mono">—</dd></div>
+          <div><dt>Real-time factor</dt><dd id="rtf" class="mono">—</dd></div>
+        </dl>
+        <a id="download" class="button" download>Download WAV</a>
+      </div>
+    </section>
+
+    <section class="panel" aria-labelledby="model-label">
+      <div class="label" id="model-label">Model</div>
+      <div class="row picker">
+        <select id="checkpoint" aria-label="Checkpoint"></select>
+        <button id="load" type="button">Load</button>
+        <button id="refresh" type="button" class="ghost" title="Rescan for new checkpoints">Rescan</button>
+      </div>
+      <dl class="info" id="info"><div><dt>Status</dt><dd id="state">Not loaded — loads on first generation</dd></div></dl>
+      <p class="muted small" id="memory"></p>
+    </section>
+  </main>
+
+  <footer class="muted small">
+    Runs locally on this computer with OpenSpeech's own acoustic model and HiFi-GAN V1. Nothing is sent online.
+  </footer>
+  <script src="/static/app.js"></script>
+</body>
+</html>

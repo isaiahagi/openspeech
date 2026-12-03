@@ -61,6 +61,14 @@ Synthesize (needs a trained checkpoint and the upstream [HiFi-GAN V1](https://gi
 python scripts/inference.py --text "Hello, I'm OpenSpeech." --output samples/hello.wav
 ```
 
+### Playground
+
+A minimal local web page to try a trained checkpoint: type text, play the result and download the WAV. It runs on `127.0.0.1` with OpenSpeech's own model, and new checkpoints show up without a restart. See [`playground/README.md`](playground/README.md).
+
+```powershell
+python -m playground.server
+```
+
 ### Full corpus
 
 The full LJSpeech pipeline is resumable at every stage and logs every rejected clip. The train, dev and test splits are frozen in `configs/splits/`.

@@ -1,0 +1,51 @@
+# OpenSpeech Playground
+
+A minimal local web page for listening to a trained OpenSpeech checkpoint. Type
+text, generate speech, play it, download the WAV, and see the generation time and
+which checkpoint made it.
+
+It runs entirely on `127.0.0.1` with OpenSpeech's own acoustic model and the
+local HiFi-GAN V1 vocoder. It never calls an external TTS service. The web
+server is the Python standard library, so no extra packages are needed. The
+playground only reads the core `openspeech` package and never changes it.
+
+```powershell
+python -m playground.server
+```
+
+Then open <http://127.0.0.1:7860>. The model loads on the first generation.
+
+## Checkpoints
+
+The checkpoint list is rescanned from `checkpoints/` on every request, so new
+checkpoints (for example `checkpoints/phase-b/step-05000.pt`) appear after you
+press **Rescan**. No restart or rebuild is needed. A checkpoint named in any
+`selected.json` is marked as selected. By default the playground loads the one
+in `checkpoints/quality-stage-b/selected.json`; use `--checkpoint` to pick a
+different default.
+
+## Memory and CPU safety
+
+The playground is designed to run alongside training and preprocessing:
+
+- Before loading a checkpoint it needs `--min-free-mib` (default 1,024) plus
+  about 750 MiB of free RAM. Before generating it needs `--min-free-mib` plus
+  about 250 MiB. Otherwise it refuses with a message and loads nothing.
+- After `--idle-unload-minutes` (default 5) with no generation, the model is
+  unloaded.
+- It runs at below-normal CPU priority with `--threads 2`. Generation is slower
+  while training runs. Raise `--threads` when the machine is otherwise idle.
+- One generation runs at a time. Text is limited to 600 characters.
+
+| Option | Default |
+| --- | --- |
+| `--port` | 7860 |
+| `--checkpoint-root` | `checkpoints/` |
+| `--checkpoint` | the selected Phase A checkpoint |
+| `--threads` | 2 |
+| `--min-free-mib` | 1024 |
+| `--idle-unload-minutes` | 5 |
+
+Synthesis is the same text-only path as `scripts/inference.py`: eSpeak NG
+phonemes with text expansion, predicted durations, pitch and energy, then
+HiFi-GAN. Checkpoints and generated audio stay on this computer.
