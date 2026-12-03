@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from praatio import textgrid
+from praatio.utilities.errors import PraatioException
 
 from openspeech.config import AudioConfig
 from openspeech.tokenizer import SILENCE
@@ -16,7 +17,12 @@ TIME_TOLERANCE = 0.001  # Ignore sub-millisecond boundary discrepancies.
 
 def aligned_durations(path: Path, tier: str, expected: list[str], num_samples: int,
                       num_frames: int, config: AudioConfig) -> tuple[list[str], np.ndarray]:
-    grid = textgrid.openTextgrid(str(path), includeEmptyIntervals=True)
+    try:
+        grid = textgrid.openTextgrid(str(path), includeEmptyIntervals=True)
+    except (PraatioException, IndexError, ValueError) as error:
+        raise ValueError(f"Cannot parse TextGrid {path.name}: {error}") from error
+    if tier not in grid.tierNames or not isinstance(grid.getTier(tier), textgrid.IntervalTier):
+        raise ValueError(f"Expected an interval tier named {tier!r} in {path.name}")
     entries = grid.getTier(tier).entries
     duration = num_samples / config.sample_rate
     intervals: list[tuple[str, float]] = []

@@ -1,0 +1,9 @@
+audio: {}
+model: {}
+data:
+  validation_fraction: 0.1
+training:
+  batch_size: 2
+  accumulation: 1
+  cpu_threads: 6
+  log_every: 10

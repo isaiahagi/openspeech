@@ -19,9 +19,10 @@ from openspeech.tokenizer import FRONTEND, PAD, SILENCE, EnglishPhonemizer, Voca
 LOGGER = logging.getLogger(__name__)
 
 
-def read_metadata(root: Path) -> list[tuple[str, str]]:
+def read_metadata(root: Path, metadata: Path | None = None) -> list[tuple[str, str]]:
+    path = metadata or root / "metadata.csv"
     records = {}
-    for line in (root / "metadata.csv").read_text(encoding="utf-8-sig").splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
         if not line.strip():
             continue
         utterance, _, normalized = line.split("|", maxsplit=2)
@@ -32,12 +33,12 @@ def read_metadata(root: Path) -> list[tuple[str, str]]:
 
 
 def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
-                phonemize: EnglishPhonemizer) -> None:
+                phonemize: EnglishPhonemizer, metadata: Path | None = None) -> None:
     if output.exists():
         raise FileExistsError(f"Cache already exists: {output}")
     torch.set_num_threads(config.training.cpu_threads)
     extractor = FeatureExtractor(config.audio)
-    records = read_metadata(root)
+    records = read_metadata(root, metadata)
     wanted = {utterance for utterance, _ in records}
     alignments = {}
     for path in alignment_root.rglob("*"):

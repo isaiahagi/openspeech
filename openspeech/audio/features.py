@@ -36,16 +36,25 @@ class FeatureExtractor:
             fmin=config.fmin, fmax=config.fmax, htk=False, norm="slaney",
         ))
 
-    def __call__(self, wave: np.ndarray) -> dict[str, np.ndarray]:
-        cfg = self.config
-        if len(wave) <= self.pad or len(wave) < cfg.hop_length:
+    def _padded(self, wave: np.ndarray) -> torch.Tensor:
+        if len(wave) <= self.pad or len(wave) < self.config.hop_length:
             raise ValueError("Audio is too short for reflect-padded feature extraction")
-        padded = F.pad(torch.from_numpy(wave)[None, None], (self.pad, self.pad),
-                       mode="reflect")[0, 0]
+        return F.pad(torch.from_numpy(wave)[None, None], (self.pad, self.pad),
+                     mode="reflect")[0, 0]
+
+    def _mel(self, padded: torch.Tensor) -> torch.Tensor:
+        cfg = self.config
         stft = torch.stft(padded, cfg.n_fft, cfg.hop_length, cfg.win_length,
                           self.window, center=False, return_complex=True)
         magnitude = (stft.real.square() + stft.imag.square() + 1e-9).sqrt()
-        mel = (self.mel_bank @ magnitude).clamp_min(1e-5).log().T.contiguous()
+        return (self.mel_bank @ magnitude).clamp_min(1e-5).log().T.contiguous()
+
+    def mel(self, wave: np.ndarray) -> torch.Tensor:
+        return self._mel(self._padded(wave))
+
+    def __call__(self, wave: np.ndarray) -> dict[str, np.ndarray]:
+        cfg = self.config
+        padded = self._padded(wave)
         frames = padded.unfold(0, cfg.n_fft, cfg.hop_length)
         rms = frames.square().mean(dim=1).sqrt().numpy()
         f0, voiced, _ = librosa.pyin(
@@ -56,7 +65,7 @@ class FeatureExtractor:
         pitch = np.zeros(len(rms), dtype=np.float32)
         pitch[voiced] = np.log(f0[voiced] / 100.0)
         return {
-            "mel": mel.numpy(),
+            "mel": self._mel(padded).numpy(),
             "pitch": pitch,
             "voiced": voiced,
             "energy": np.log(np.maximum(rms, 1e-5)),

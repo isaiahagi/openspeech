@@ -20,6 +20,11 @@ Direct software dependencies (not bundled):
 - eSpeak NG: GPL-3.0-or-later; separately installed shared library.
 - praatio: MIT.
 - TensorBoard: Apache-2.0.
+- Optional environment: espeakng-loader (bundles the GPL-3.0-or-later
+  eSpeak NG shared library), Transformers and huggingface-hub (Apache-2.0),
+  and psutil (BSD-3-Clause).
+- Optional alignment model: facebook/wav2vec2-lv-60-espeak-cv-ft
+  (Apache-2.0 on the model card), used for alignment and phone recognition.
 
 Consult the notices for the exact dependency builds and any transitive
 dependencies when redistributing an environment. LJSpeech, external alignment

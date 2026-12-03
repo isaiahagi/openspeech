@@ -8,7 +8,7 @@
     <a href="#getting-started">Getting Started</a> ·
     <a href="#roadmap">Roadmap</a>
   </p>
-  <p><strong>v0.1.0</strong> · Experimental · Untrained</p>
+  <p><strong>v0.1.1</strong> · Experimental · Training readiness</p>
 </div>
 
 ---
@@ -17,14 +17,19 @@
 
 OpenSpeech is a CPU-first research project exploring lightweight, natural-sounding English text-to-speech. Its acoustic model is trained from random initialization, with explicit modeling of duration, pitch, voicing and energy.
 
-The current release contains source code and training infrastructure only. No trained weights, generated speech or evaluation results are available yet.
+This release adds a bounded LJSpeech download, a phoneme forced aligner, CPU
+validation, and a 100-update experiment on 16 aligned recordings. Total
+loss on those clips fell from 37.326 to 1.919. See the
+[experiment log](research/experiments/001-training-readiness.md) for measured
+results. The two initial synthesis attempts had high automated phone error.
+No weights or audio are distributed with this repository.
 
 ## Model specifications
 
 | | |
 | --- | --- |
 | Architecture | FastSpeech 2-inspired |
-| Parameters | ~7.12M (analytical estimate, excluding vocoder) |
+| Parameters | 7,123,924 verified for the experiment's 54-entry vocabulary (excluding vocoder) |
 | Language | American English |
 | Sample rate | 22,050 Hz |
 | Acoustic output | 80-bin log-mel spectrogram |
@@ -44,10 +49,8 @@ The model is a non-autoregressive, FastSpeech 2-inspired acoustic model. The
 default configuration has three FFT blocks in each stack, 256 hidden channels,
 four attention heads, and 80 output mel bins. An FFT block combines masked
 self-attention with a convolutional feed-forward network and residual
-connections. The analytical parameter estimate is `7,110,100 + 256 × V`, where
-`V` is the number of vocabulary entries including padding and silence (about
-7.12 million for 50 entries, excluding the optional vocoder). This count has not
-been verified by instantiating the model.
+connections. The parameter count is `7,110,100 + 256 × V`, where `V` is the
+number of vocabulary entries including padding and silence.
 
 | Stage | Tensor shape | Role |
 | --- | --- | --- |
@@ -70,19 +73,22 @@ At inference the model predicts its own durations and conditioning.
 
 ### Installation and hardware
 
-Use 64-bit Python 3.10–3.12, PyTorch and a separately installed eSpeak NG shared
-library. From a PowerShell prompt in the repository:
+Use 64-bit Python 3.10–3.12 and CPU PyTorch. From a PowerShell prompt at the
+repository root, the `readiness` extra installs the local eSpeak NG wheel,
+alignment dependencies and benchmark memory monitor:
 
 ```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -e ".[readiness]"
+.\.venv\Scripts\python.exe -m pip check
 ```
 
 Use the virtual environment's Python for the commands below (`python` assumes
-it is active). On Windows, pass `--espeak-library` with the full path to the
-64-bit eSpeak NG DLL if discovery fails. Use the same eSpeak NG version for data
-preparation and inference to reduce pronunciation differences.
+it is active). Base installation (`pip install -r requirements.txt`) still works
+with a separately installed eSpeak NG shared library. On Windows, use a 64-bit
+DLL and pass `--espeak-library` with its full path if discovery fails. Use the
+same eSpeak NG version for alignment, preprocessing and inference.
 
 The baseline is Windows 11 on a Ryzen 7 5700G with 16 GB of RAM. The CPU build
 does not use the Radeon Vega 8 iGPU. By default training uses eight CPU threads,
@@ -95,35 +101,37 @@ are unmeasured. For a CUDA machine, install the matching PyTorch build and set
 
 ## Prepare LJSpeech
 
-Supply a local copy of [LJSpeech 1.1](https://keithito.com/LJ-Speech-Dataset/)
-with `metadata.csv` and `wavs/`. Preprocessing uses the normalized text column,
-normalizes Unicode and whitespace, and uses the `en-us` eSpeak backend through
-`phonemizer` to produce unstressed IPA phones.
+The subset tool extracts the first 50 matched clips in archive order from a
+32 MiB HTTP range of the official, US public-domain
+[LJSpeech 1.1](https://keithito.com/LJ-Speech-Dataset/) archive. It refuses a full
+response. You can also supply any local LJSpeech folder with `metadata.csv`
+and `wavs/`.
 
-**External forced alignment is a prerequisite.** OpenSpeech converts real
-phone boundaries to frame durations; it does not include an aligner or ship
-alignments. Use a forced aligner such as
-[Montreal Forced Aligner](https://montreal-forced-aligner.readthedocs.io/) with
-an acoustic model and lexicon covering your phone inventory:
+The alignment command downloads a pinned
+[wav2vec2 eSpeak CTC model](https://huggingface.co/facebook/wav2vec2-lv-60-espeak-cv-ft)
+(1.26 GB of weights, stored under `cache/ctc/`), then runs it in FP32 on CPU.
+It phonemizes the normalized metadata with the same unstressed en-US IPA
+frontend used by inference. Punctuation is handled by eSpeak during
+phonemization; it is not a phone label. The aligner finds the highest-scoring
+CTC path for the expected phones in each real recording. It splits short CTC
+blank gaps between adjacent phones and marks sustained quiet blank spans as
+silence. The boundaries are frame-resolution estimates from acoustic evidence.
 
-1. Align the original audio against transcripts derived from the normalized
-   metadata column. Use pronunciations consistent with
-   `openspeech.tokenizer.EnglishPhonemizer`, accounting for any differences
-   between utterance-context and dictionary pronunciations.
-2. Export one Praat TextGrid per utterance, named after the WAV stem, with a
-   phone **interval** tier named `phones` (configurable). Times are seconds on
-   the original recording, without trimming. Phone labels must match the
-   OpenSpeech IPA token sequence one for one. If the aligner's phone inventory
-   uses equivalent labels, convert them before export. An off-the-shelf MFA
-   model and dictionary are not guaranteed to be compatible.
-3. Preprocessing compares the non-silence labels to the expected phone sequence
-   and fails with the utterance ID on missing or mismatched alignments. Empty
-   labels, `sil`, `sp` and `<sil>` map to silence. Gaps are treated as silence;
-   leading and trailing audio are retained. No durations are filled in from
-   text or from an average phone length.
+Each rejected clip is recorded in `report.json`. The default gate rejects
+unknown phones, more than 35% greedy phone error, or a forced path with
+geometric mean phone-peak posterior below 0.25 or any phone peak below 0.003.
+An accepted alignment passes a round trip through the TextGrid reader; that
+does not certify exact boundaries. Preprocessing reads the explicit
+`accepted.csv` and checks the label sequence and frame conservation again.
+External alignments (e.g. MFA) are also supported if their `phones` intervals
+use matching IPA labels, original WAV times, and `sil`, `sp` or empty labels
+for pauses. For external alignments covering the whole dataset, omit
+`--metadata`.
 
 ```powershell
-python scripts/preprocess.py --dataset datasets/LJSpeech-1.1 --alignments alignments/ljspeech --output cache/ljspeech
+python scripts/fetch_ljspeech_subset.py
+python scripts/align_ljspeech.py --dataset datasets/ljspeech-50 --output alignments/ljspeech-50
+python scripts/preprocess.py --config configs/openspeech_0.1.1_experiment.yaml --dataset datasets/ljspeech-50 --alignments alignments/ljspeech-50 --metadata alignments/ljspeech-50/accepted.csv --output cache/ljspeech-50
 ```
 
 The frontend mixes to mono, resamples to 22,050 Hz as needed, and normalizes
@@ -139,6 +147,17 @@ per-utterance `.npz` features are published together to a new cache directory.
 Treat completed caches as immutable and use a new cache path when rebuilding.
 
 ## Train
+
+To repeat the bounded CPU experiment (16 training clips, batch size 2, six
+threads, up to 100 optimizer updates or 30 minutes), use the 0.1.1 experiment
+configuration and the subset cache above:
+
+```powershell
+python scripts/overfit.py --cache cache/ljspeech-50
+```
+
+The experiment writes an inference checkpoint and JSON metrics under
+`checkpoints/`. For normal epoch-based training and resume, use `train.py`:
 
 ```powershell
 python scripts/train.py --cache cache/ljspeech --device cpu
@@ -181,6 +200,10 @@ does not prove which frontend was used to train a particular weight file:
 use a trusted checkpoint and its original config. The output is mono 16-bit
 PCM WAV. HiFi-GAN is optional for preprocessing and training.
 
+To check the vocoder separately, reconstruct a recording from its measured
+mels with `python scripts/reconstruct_reference.py <reference.wav>`. This
+does not run the OpenSpeech acoustic model.
+
 <details>
 <summary>Repository structure</summary>
 
@@ -196,7 +219,9 @@ openspeech/
 │   ├── training/           # Losses, training loop and checkpoints
 │   └── vocoder/            # HiFi-GAN V1 adapter
 ├── configs/               # Default OpenSpeech 0.1 YAML
-├── scripts/               # preprocess.py, train.py, inference.py
+├── scripts/               # Subset, alignment, preprocessing, training and inference
+├── tests/                 # CPU and alignment runtime checks
+├── research/experiments/  # Experiment logs
 ├── checkpoints/           # Local model assets (ignored)
 ├── samples/               # Local WAV output (ignored)
 ├── README.md
@@ -215,24 +240,22 @@ openspeech/
 - [x] Initial acoustic model architecture
 - [x] Dataset preprocessing and training infrastructure
 - [x] HiFi-GAN integration
-- [ ] Reproducible forced alignment
-- [ ] Runtime validation and CPU benchmarks
-- [ ] Small-subset training and checkpoint resume
-- [ ] First speech samples
+- [x] Reproducible forced alignment on a pilot subset
+- [x] Acoustic runtime validation and reference-mel vocoder reconstruction
+- [x] Small-subset training, checkpoint round trip, and epoch resume smoke test
+- [x] First local seen/unseen synthesis attempts
 - [ ] Full-corpus training and quality evaluation
 
-Implementation milestones above are source-only and have not been runtime validated.
+See the [experiment log](research/experiments/001-training-readiness.md) for
+the scope and results of the pilot.
 
 <details>
 <summary>Current limitations</summary>
 
-- **0.1 foundation:** Source only. No training, runtime verification, or audio
-  evaluation has been performed.
-- **Next:** Establish a reproducible alignment recipe on a small LJSpeech
-  subset. Verify feature shapes, duration conservation, CPU training and resume,
-  then compare HiFi-GAN output from reference mels versus predicted mels.
-- **Later:** Train and evaluate a full-corpus baseline; measure intelligibility,
-  naturalness, timing, memory and throughput before tuning the architecture.
+- Alignment confidence gates can reject legitimate pronunciation variants.
+- Overfit results only assess optimization on a handful of clips. They do
+  not establish free-running speech quality or generalization.
+- A full-corpus run and a formal speech-quality evaluation are future work.
 
 The initial design is single-speaker American English. Out-of-vocabulary IPA
 phones produce an error. Punctuation is not modeled explicitly, inference

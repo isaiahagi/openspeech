@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from pathlib import Path
 
 PAD = "<pad>"
 SILENCE = "<sil>"
@@ -23,8 +24,16 @@ class EnglishPhonemizer:
 
         if espeak_library:
             EspeakWrapper.set_library(espeak_library)
+        else:
+            try:
+                import espeakng_loader
+            except ImportError:
+                pass  # Discover a system installation when the optional wheel is absent.
+            else:
+                EspeakWrapper.set_library(espeakng_loader.get_library_path())
+                EspeakWrapper.set_data_path(Path(espeakng_loader.get_data_path()))
         self.backend = EspeakBackend("en-us", with_stress=False, preserve_punctuation=False,
-                                     language_switch="remove-flags")
+                                     language_switch="remove-flags", words_mismatch="ignore")
         self.separator = Separator(phone=" ", word="|")
 
     def __call__(self, text: str) -> list[str]:

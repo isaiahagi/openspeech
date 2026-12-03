@@ -77,6 +77,8 @@ def train(config: Config, cache: Path, output: Path, log_dir: Path,
     updates = 0
     if resume is not None:
         state = load_checkpoint(resume)
+        if state.get("kind") == "overfit":
+            raise ValueError("An overfit benchmark checkpoint is for inference, not epoch resume")
         if any(state.get(key) != value for key, value in provenance.items()):
             raise ValueError("Resume requires matching config, vocabulary, cache and device type")
         model.load_state_dict(state["model"])

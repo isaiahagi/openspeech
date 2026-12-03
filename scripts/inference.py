@@ -13,6 +13,14 @@ from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
 
 
+def prepare_input(text: str, phonemize: EnglishPhonemizer, vocabulary: Vocabulary,
+                  max_phonemes: int) -> list[int]:
+    phones = phonemize(text)
+    if len(phones) + 2 > max_phonemes:
+        raise ValueError("Text exceeds the phone limit; split it into shorter passages")
+    return vocabulary.encode([SILENCE, *phones, SILENCE])
+
+
 @torch.inference_mode()
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -42,10 +50,10 @@ def main() -> None:
     del state
 
     phonemize = EnglishPhonemizer(args.espeak_library)
-    phones = phonemize(args.text)
-    if len(phones) + 2 > config.max_phonemes:
-        parser.error("Text exceeds the phone limit; split it into shorter passages")
-    ids = vocabulary.encode([SILENCE, *phones, SILENCE])
+    try:
+        ids = prepare_input(args.text, phonemize, vocabulary, config.max_phonemes)
+    except ValueError as error:
+        parser.error(str(error))
     mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
     vocoder = HiFiGAN(args.vocoder_checkpoint, args.vocoder_config, audio)
     write_wav(args.output, vocoder.synthesize(mel), audio.sample_rate)

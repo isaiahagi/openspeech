@@ -15,11 +15,12 @@ def main() -> None:
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--alignments", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--metadata", type=Path, help="Explicit accepted subset of metadata.csv")
     parser.add_argument("--espeak-library")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     build_cache(args.dataset, args.alignments, args.output, load_config(args.config),
-                EnglishPhonemizer(args.espeak_library))
+                EnglishPhonemizer(args.espeak_library), args.metadata)
 
 
 if __name__ == "__main__":

@@ -27,8 +27,13 @@ def save_checkpoint(path: Path, state: dict) -> None:
 
 def load_checkpoint(path: Path) -> dict:
     state = torch.load(path, map_location="cpu", weights_only=True)
-    if any(state.get(key) != value for key, value in CHECKPOINT_METADATA.items()):
+    if not isinstance(state, dict) or state.get("version") not in {"0.1.0", PROJECT_METADATA["version"]}:
         raise ValueError("Not a compatible OpenSpeech checkpoint")
-    if state["epoch"] < 1:
+    if any(state.get(key) != value for key, value in CHECKPOINT_METADATA.items() if key != "version"):
+        raise ValueError("Not a compatible OpenSpeech checkpoint")
+    if state.get("kind") == "overfit":
+        if state.get("updates", 0) < 1:
+            raise ValueError("Checkpoint does not contain a completed optimizer update")
+    elif state.get("epoch", 0) < 1:
         raise ValueError("Checkpoint does not contain a completed training epoch")
     return state
