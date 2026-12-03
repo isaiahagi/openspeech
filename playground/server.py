@@ -293,6 +293,8 @@ def default_checkpoint(root: Path) -> Path:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--host", default="127.0.0.1",
+                        help="Bind address; keep 127.0.0.1 locally (0.0.0.0 only inside a container)")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints")
     parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the selected Phase A one)")
@@ -317,8 +319,8 @@ def main() -> None:
         pass
     engine = Engine(args)
     threading.Thread(target=engine.unload_when_idle, daemon=True).start()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(engine))
-    print(f"OpenSpeech Playground on http://127.0.0.1:{args.port}  "
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
+    print(f"OpenSpeech Playground on http://{args.host}:{args.port}  "
           f"(default {args.default_checkpoint_path.relative_to(ROOT)}; model loads on first use)", flush=True)
     try:
         server.serve_forever()

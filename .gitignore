@@ -43,3 +43,6 @@ events.out.tfevents.*
 # Competitor benchmark environment and downloaded third-party models
 .venv-competitors/
 competitors/
+
+# Hugging Face Space staging weights (uploaded to the Space, never committed)
+deploy/huggingface-space/weights/
