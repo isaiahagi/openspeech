@@ -1,16 +1,44 @@
-# OpenSpeech 0.1
+<div align="center">
+  <img src="assets/logo.svg" alt="OpenSpeech logo" width="128" />
+  <h1>OpenSpeech</h1>
+  <p>Open-source neural speech synthesis for consumer hardware.</p>
+  <p>
+    <a href="LICENSE">Apache 2.0</a> ·
+    <a href="MODEL_CARD.md">Model Card</a> ·
+    <a href="#getting-started">Getting Started</a> ·
+    <a href="#roadmap">Roadmap</a>
+  </p>
+  <p><strong>v0.1.0</strong> · Experimental · Untrained</p>
+</div>
 
-OpenSpeech is an open-source, CPU-first neural text-to-speech research project.
-Version 0.1.0 is an **experimental, untrained model implementation**. Its acoustic
-model starts from random weights and learns from paired text and speech with
-gradient-based training. The repository includes no trained models, datasets, or
-audio samples, and speech quality has not been evaluated.
+---
 
-The research goal is intelligible, natural English speech on consumer hardware.
-OpenSpeech models timing, pitch and energy explicitly so these parts of speech
-can be measured and improved independently.
+## Overview
 
-## Architecture
+OpenSpeech is a CPU-first research project exploring lightweight, natural-sounding English text-to-speech. Its acoustic model is trained from random initialization, with explicit modeling of duration, pitch, voicing and energy.
+
+The current release contains source code and training infrastructure only. No trained weights, generated speech or evaluation results are available yet.
+
+## Model specifications
+
+| | |
+| --- | --- |
+| Architecture | FastSpeech 2-inspired |
+| Parameters | ~7.12M (analytical estimate, excluding vocoder) |
+| Language | American English |
+| Sample rate | 22,050 Hz |
+| Acoustic output | 80-bin log-mel spectrogram |
+| Vocoder | Optional pretrained HiFi-GAN V1 |
+| Framework | PyTorch |
+| Hardware | CPU-first, optional CUDA training |
+
+```text
+Text → Phonemes → Acoustic model → Mel spectrogram → HiFi-GAN → WAV
+```
+
+<details>
+<summary>Architecture and training objective</summary>
+
 
 The model is a non-autoregressive, FastSpeech 2-inspired acoustic model. The
 default configuration has three FFT blocks in each stack, 256 hidden channels,
@@ -36,7 +64,11 @@ in the losses. The equal-weight objective is masked mel L1, duration MSE,
 voiced-frame-only pitch MSE, energy MSE and voicing binary cross-entropy.
 At inference the model predicts its own durations and conditioning.
 
-## Installation and hardware
+</details>
+
+## Getting started
+
+### Installation and hardware
 
 Use 64-bit Python 3.10–3.12, PyTorch and a separately installed eSpeak NG shared
 library. From a PowerShell prompt in the repository:
@@ -149,7 +181,9 @@ does not prove which frontend was used to train a particular weight file:
 use a trusted checkpoint and its original config. The output is mono 16-bit
 PCM WAV. HiFi-GAN is optional for preprocessing and training.
 
-## Project layout
+<details>
+<summary>Repository structure</summary>
+
 
 ```text
 openspeech/
@@ -174,7 +208,23 @@ openspeech/
 └── .gitignore
 ```
 
-## Limitations and roadmap
+</details>
+
+## Roadmap
+
+- [x] Initial acoustic model architecture
+- [x] Dataset preprocessing and training infrastructure
+- [x] HiFi-GAN integration
+- [ ] Reproducible forced alignment
+- [ ] Runtime validation and CPU benchmarks
+- [ ] Small-subset training and checkpoint resume
+- [ ] First speech samples
+- [ ] Full-corpus training and quality evaluation
+
+Implementation milestones above are source-only and have not been runtime validated.
+
+<details>
+<summary>Current limitations</summary>
 
 - **0.1 foundation:** Source only. No training, runtime verification, or audio
   evaluation has been performed.
@@ -190,5 +240,8 @@ requires short enough inputs for configured limits, and model-predicted timing
 and voicing may differ from the aligned targets seen by the decoder during
 training. There is no long-text segmentation or fallback vocoder.
 
-OpenSpeech source is Apache 2.0. See [MODEL_CARD.md](MODEL_CARD.md) and
-[NOTICE](NOTICE) for third-party assets and licensing.
+</details>
+
+## License
+
+OpenSpeech source code is licensed under [Apache 2.0](LICENSE). See [MODEL_CARD.md](MODEL_CARD.md) and [NOTICE](NOTICE) for third-party assets and licensing.
