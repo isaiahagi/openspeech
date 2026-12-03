@@ -49,7 +49,7 @@ def main() -> None:
     model.eval()
     del state
 
-    phonemize = EnglishPhonemizer(args.espeak_library)
+    phonemize = EnglishPhonemizer(args.espeak_library, expand=True)
     try:
         ids = prepare_input(args.text, phonemize, vocabulary, config.max_phonemes)
     except ValueError as error:

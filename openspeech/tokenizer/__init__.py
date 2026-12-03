@@ -17,7 +17,9 @@ def normalize_text(text: str) -> str:
 
 
 class EnglishPhonemizer:
-    def __init__(self, espeak_library: str | None = None):
+    def __init__(self, espeak_library: str | None = None, expand: bool = False):
+        """``expand`` applies inference-time number/currency/street expansion before eSpeak."""
+        self.expand = expand
         from phonemizer.backend import EspeakBackend
         from phonemizer.backend.espeak.wrapper import EspeakWrapper
         from phonemizer.separator import Separator
@@ -38,6 +40,9 @@ class EnglishPhonemizer:
 
     def __call__(self, text: str) -> list[str]:
         normalized = normalize_text(text)
+        if self.expand:
+            from openspeech.tokenizer.normalize import expand_text
+            normalized = expand_text(normalized)
         if not normalized:
             raise ValueError("Text must not be empty")
         result = self.backend.phonemize([normalized], separator=self.separator, strip=True)[0]

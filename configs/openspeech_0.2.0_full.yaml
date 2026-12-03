@@ -1,0 +1,13 @@
+# OpenSpeech 0.2.0 Phase B: full-corpus baseline with the unchanged 0.1.x architecture.
+# Same audio and model sections as configs/openspeech_0.1.2_quality.yaml, so a
+# 0.1.2 checkpoint can warm-start through the validated vocabulary migration.
+# Batches come from --batch-frames (length-bucketed); batch_size is unused then.
+audio: {}
+model: {}
+data:
+  validation_fraction: 0.02
+training:
+  batch_size: 2
+  accumulation: 1
+  cpu_threads: 6
+  grad_clip: 5.0

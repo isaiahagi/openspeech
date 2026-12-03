@@ -39,3 +39,7 @@ runs/
 *.TextGrid
 *.textgrid
 events.out.tfevents.*
+
+# Competitor benchmark environment and downloaded third-party models
+.venv-competitors/
+competitors/

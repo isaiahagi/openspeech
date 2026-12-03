@@ -1,0 +1,46 @@
+# OpenSpeech competitive benchmark
+
+Every system synthesizes the same prompts (`configs/eval_prompts.json`) from text
+only, on the same machine, with the same thread budget (4) and one untimed
+warm-up sentence. One scorer then applies identical recognizers to all outputs
+(`scripts/score_benchmark.py`). Results are measured locally; published figures
+are never mixed in.
+
+## Environments
+
+OpenSpeech runs in the project venv. Competitors run in an isolated venv so their
+dependencies (and licenses) never enter OpenSpeech:
+
+```powershell
+uv venv .venv-competitors --python 3.12
+uv pip install --python .venv-competitors/Scripts/python.exe kokoro==0.9.4 piper-tts==1.8.0 onnx soundfile psutil
+```
+
+Weights (downloaded to `competitors/`, ignored by Git), pinned revisions:
+
+| System | Source | Revision | SHA-256 |
+| --- | --- | --- | --- |
+| Piper LJSpeech medium | `rhasspy/piper-voices` `en/en_US/ljspeech/medium` | `670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05` | `6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22` |
+| Piper LJSpeech high | `rhasspy/piper-voices` `en/en_US/ljspeech/high` | same | `5d4f08ba6a2a48c44592eed3ce56bf85e9de3dd4e20df90541ae68a8310c029a` |
+| Kokoro-82M v1.0 | `hexgrad/Kokoro-82M` `kokoro-v1_0.pth` + `voices/af_heart.pt` | `f3ff3571791e39611d31c381e3a41a3af07b4987` | `496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4` |
+
+Piper's LJSpeech voices share OpenSpeech's training speaker and sample rate,
+so they are the most direct comparison. Kokoro uses different voices,
+a different sample rate (24 kHz) and much more varied training data.
+
+## Commands
+
+```powershell
+$B = "$env:USERPROFILE\OneDrive\Desktop\OpenSpeech Research\Benchmark Results\dev-2026-12-03"
+python -m scripts.synthesize_prompts --checkpoint checkpoints/quality-stage-b/step-10000.pt --system openspeech-a10000 --output $B
+.venv-competitors/Scripts/python.exe -m benchmarks.synth_competitor --system piper-ljspeech-medium --output $B
+.venv-competitors/Scripts/python.exe -m benchmarks.synth_competitor --system kokoro-af_heart --output $B
+python -m scripts.score_benchmark $B          # results.json, results.csv, summary.csv
+python -m scripts.make_listening_test $B --output "<Listening Evaluation>\kit-1" --systems ... --anchors datasets/ljspeech-full/LJSpeech-1.1
+```
+
+Default prompt sets are `showcase` and `dev`. Run `--sets final` only for a
+release evaluation. Recognition metrics (Whisper base.en WER/CER, wav2vec2
+phone PER against eSpeak phones) measure intelligibility, not naturalness. PER
+favors systems that share eSpeak's pronunciations. Naturalness needs the blind
+listening test.

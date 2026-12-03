@@ -1,0 +1,126 @@
+"""Shared benchmark helpers with no PyTorch dependency (usable from the competitor venv).
+
+Every synthesizer writes the same layout so one scorer can compare systems:
+
+    <out>/<system>/raw/<prompt id>.wav         untouched model output
+    <out>/<system>/normalized/<prompt id>.wav  RMS-normalized copy for listening only
+    <out>/<system>/synthesis.json              timings, RAM, sizes, provenance
+"""
+
+import json
+import platform
+import time
+from pathlib import Path
+
+import numpy as np
+import psutil
+import soundfile as sf
+
+LISTENING_RMS_DBFS = -20.0
+PEAK_CEILING = 0.89  # about -1 dBFS
+
+
+def load_prompts(path: Path, sets: list[str]) -> list[dict]:
+    prompts = json.loads(Path(path).read_text(encoding="utf-8"))["prompts"]
+    chosen = [p for p in prompts if p["set"] in sets]
+    if not chosen:
+        raise ValueError(f"No prompts in sets {sets}")
+    return chosen
+
+
+def normalize_for_listening(wave: np.ndarray) -> np.ndarray:
+    """Scale to a common RMS, then cap the peak; raw files stay untouched for diagnostics."""
+    wave = np.asarray(wave, dtype=np.float64)
+    rms = float(np.sqrt(np.mean(wave**2))) if wave.size else 0.0
+    if rms == 0:
+        return wave.astype(np.float32)
+    scaled = wave * (10 ** (LISTENING_RMS_DBFS / 20) / rms)
+    peak = float(np.abs(scaled).max())
+    if peak > PEAK_CEILING:
+        scaled *= PEAK_CEILING / peak
+    return scaled.astype(np.float32)
+
+
+def audio_stats(wave: np.ndarray, rate: int) -> dict:
+    """Amplitude, clipping and silence measurements on the raw output."""
+    wave = np.asarray(wave, dtype=np.float64)
+    peak = float(np.abs(wave).max()) if wave.size else 0.0
+    hop = max(1, rate // 100)  # 10 ms frames
+    frames = len(wave) // hop
+    energy = np.sqrt(np.mean(wave[:frames * hop].reshape(frames, hop) ** 2, axis=1)) if frames else np.zeros(0)
+    threshold = max(peak * 10 ** (-40 / 20), 1e-4)
+    active = np.flatnonzero(energy > threshold)
+    if active.size:
+        leading = active[0] * hop / rate
+        trailing = (frames - 1 - active[-1]) * hop / rate
+        inner = energy[active[0]:active[-1] + 1] <= threshold
+        runs, longest, run = 0, 0, 0
+        for quiet in inner:
+            run = run + 1 if quiet else 0
+            longest = max(longest, run)
+        pauses = np.diff(np.r_[0, inner.astype(np.int8), 0])
+        runs = int((pauses == 1).sum())
+        longest_pause = longest * hop / rate
+        silence_fraction = float(inner.mean())
+    else:
+        leading = trailing = len(wave) / rate
+        runs, longest_pause, silence_fraction = 0, 0.0, 1.0
+    return {
+        "seconds": len(wave) / rate, "sample_rate": rate, "peak": peak,
+        "rms": float(np.sqrt(np.mean(wave**2))) if wave.size else 0.0,
+        "clipped_fraction": float(np.mean(np.abs(wave) >= 0.999)) if wave.size else 0.0,
+        "leading_silence_s": leading, "trailing_silence_s": trailing,
+        "internal_pauses": runs, "longest_pause_s": longest_pause,
+        "internal_silence_fraction": silence_fraction,
+    }
+
+
+class SynthesisRecorder:
+    """Writes raw/normalized WAVs and per-prompt timing, then a synthesis.json summary."""
+
+    def __init__(self, output: Path, system: str, provenance: dict):
+        self.root = Path(output) / system
+        if self.root.exists():
+            raise FileExistsError(f"{self.root} exists; use a new benchmark directory")
+        (self.root / "raw").mkdir(parents=True)
+        (self.root / "normalized").mkdir()
+        self.system = system
+        self.provenance = provenance
+        self.items = []
+        self.process = psutil.Process()
+        self.started = time.perf_counter()
+
+    def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float) -> None:
+        wave = np.asarray(wave, dtype=np.float32).reshape(-1)
+        if not wave.size or not np.isfinite(wave).all():
+            raise ValueError(f"{self.system} returned invalid audio for {prompt['id']}")
+        sf.write(self.root / "raw" / f"{prompt['id']}.wav", np.clip(wave, -1, 1), rate, subtype="FLOAT")
+        sf.write(self.root / "normalized" / f"{prompt['id']}.wav", normalize_for_listening(wave), rate,
+                 subtype="PCM_16")
+        stats = audio_stats(wave, rate)
+        self.items.append({"id": prompt["id"], "set": prompt["set"], "category": prompt["category"],
+                           "text": prompt["text"], "synthesis_seconds": seconds,
+                           "rtf": seconds / stats["seconds"], **stats})
+
+    def finish(self, load_seconds: float, extra: dict | None = None) -> dict:
+        memory = self.process.memory_info()
+        audio = sum(item["seconds"] for item in self.items)
+        compute = sum(item["synthesis_seconds"] for item in self.items)
+        summary = {
+            "system": self.system, **self.provenance, **(extra or {}),
+            "prompts": len(self.items), "audio_seconds": audio, "synthesis_seconds": compute,
+            "aggregate_rtf": compute / audio if audio else None,
+            "median_rtf": float(np.median([item["rtf"] for item in self.items])),
+            "load_seconds": load_seconds,
+            "peak_process_ram_mib": getattr(memory, "peak_wset", memory.rss) / 1024**2,
+            "host": {"cpu": platform.processor(), "logical_cpus": psutil.cpu_count(),
+                     "physical_cpus": psutil.cpu_count(logical=False), "os": platform.platform(),
+                     "python": platform.python_version()},
+            "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "items": self.items,
+        }
+        (self.root / "synthesis.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+        return summary
+
+
+def file_megabytes(*paths: Path) -> float:
+    return sum(Path(p).stat().st_size for p in paths) / 1024**2

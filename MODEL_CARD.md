@@ -1,70 +1,87 @@
-# OpenSpeech 0.1.2 model card
+# OpenSpeech 0.2.0.dev0 model card
 
 | Field | Specification |
 | --- | --- |
 | Project | OpenSpeech, independent open-source AI research |
-| Version | 0.1.2 |
+| Version | 0.2.0.dev0 (development; no release, no distributed weights) |
 | Repository | [isaiahagi/openspeech](https://github.com/isaiahagi/openspeech) |
-| Status | Experimental research implementation; see the [speech-quality log](research/experiments/002-speech-quality.md) for local results |
-| Acoustic architecture | FastSpeech 2-inspired encoder/decoder with duration, frame pitch, voicing and energy predictors |
-| Trainable parameters | 7,123,924 verified with the diagnostic 54-entry vocabulary; `7,110,100 + 256 × V` for vocabulary size `V` |
-| Expanded pilot | 7,124,436 trainable parameters; 585 training clips and 65 validation clips with a 56-entry vocabulary |
-| Input | American English text, converted to unstressed eSpeak NG IPA phones |
-| Acoustic output | 80-bin natural-log mel magnitude by default; 256-sample hop at 22,050 Hz |
-| Waveform output | With separately supplied HiFi-GAN V1 weights, mono 22,050 Hz WAV |
+| Status | Experimental research implementation. See the [natural-speech log](research/experiments/003-natural-speech.md) for measured results |
+| Acoustic architecture | FastSpeech 2-inspired encoder/decoder with duration, frame pitch, voicing and energy predictors (unchanged since 0.1.x) |
+| Acoustic parameters | 7,124,436 with the 56-entry vocabulary; `7,110,100 + 256 × V` for vocabulary size `V` |
+| Vocoder | Pretrained HiFi-GAN V1 (LJSpeech, upstream jik876), 13,926,017 parameters, supplied separately |
+| Full pipeline | 21,050,453 parameters, 80.3 MiB of fp32 weights |
+| Input | American English text with rule-based expansion (`openspeech-en-expand/v1`), converted to unstressed eSpeak NG IPA phones |
+| Acoustic output | 80-bin natural-log mel magnitude, 256-sample hop at 22,050 Hz |
+| Waveform output | Mono 22,050 Hz WAV |
 | Execution | CPU-first PyTorch training and inference; optional CUDA for training |
 
 ## Intended use
 
 Research and development of small, single-speaker neural text-to-speech
-models for consumer hardware. This release provides an acoustic architecture,
-preprocessing and training tools, and a vocoder adapter. It does not provide a
-usable trained voice, multilingual synthesis, voice cloning or speaker controls.
+models for consumer hardware. The repository provides an acoustic
+architecture, preprocessing, training, evaluation and benchmark tools, and a
+vocoder adapter. It does not provide a trained voice for download,
+multilingual synthesis, voice cloning or speaker controls. It is not
+production-ready.
 
-## Dataset and prerequisites
+## Training data
 
-The supported baseline is LJSpeech 1.1, a single-reader English corpus of
-public-domain audiobook excerpts, distributed separately. Training requires the
-local audio and normalized transcripts, acoustic phone alignments, and a
-feature cache. The wav2vec2 CTC pipeline uses the same eSpeak inventory as
-inference and flags low-confidence recordings for exclusion. A duration target
-is derived by counting mel frame centers for each aligned interval. See
-[dataset preparation](README.md#prepare-ljspeech).
+- **Current local checkpoint** (`quality-stage-b/step-10000.pt`, selected):
+  585 LJSpeech 1.1 clips (about 62 minutes) from the alignment-screened
+  950-clip subset, 10,000 optimizer updates. It was warm-started from the
+  0.1.2 update-1,252 run and trained from random initialization before that.
+- **Next stage (Phase B):** the full LJSpeech 1.1 corpus (13,100 clips,
+  23.9 h, archive SHA-256 verified). It is split by transcript into frozen
+  train, 315-clip development and 400-clip final test sets
+  (`configs/splits/`). Forced alignment of the full corpus is in progress.
 
-The acoustic model starts from random initialization. No dataset, pretrained
-weights, experiment checkpoints or WAV files are included. The frozen
-wav2vec2 model is used for phone alignment and a phone recognition diagnostic.
-Pretrained HiFi-GAN is used for waveform reconstruction and synthesis, never
-to train the acoustic model.
+LJSpeech is a single-reader, US public-domain audiobook corpus, distributed
+separately. Durations come from wav2vec2 eSpeak CTC alignment with a
+confidence gate that rejects low-confidence recordings; pitch and voicing
+come from pYIN. No dataset, weights, checkpoints or WAV files are included in
+the repository.
+
+## Evaluation
+
+All synthesis was text-only: the model predicts its own durations, pitch,
+energy and pauses, and no reference features are supplied. The scoring
+recognizers are pinned (Whisper base.en for words, wav2vec2 eSpeak CTC for
+phones). On 36 development prompts:
+
+| System (measured locally, same prompts and scorer) | WER | CER | PER | RTF | Peak RAM |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| OpenSpeech 0.1.2 update 1,252 | 25.6% | 14.0% | 18.8% | — | — |
+| **OpenSpeech @10,000 (selected)** | 9.1% | 3.7% | 6.8% | 0.345 | 671 MiB |
+| Piper LJSpeech medium | 4.0% | 1.3% | 10.0% | 0.038 | 385 MiB |
+| Kokoro-82M (af_heart) | 2.6% | 1.1% | 8.0% | 0.378 | 1,407 MiB |
+
+- On these prompts, OpenSpeech's word error is clearly higher than both
+  competitors'. Its lower PER reflects that it is trained to reproduce the
+  scorer's eSpeak phones; it does not mean better pronunciation.
+- On ten held-out recordings, phone/word error was 6.4% / 12.6%. Held-out
+  pitch error *rose* during training (log-F0 MAE 0.166 → 0.186), which
+  indicates the prosody predictors overfit the small subset.
+- The final test prompts and the full-corpus test split have not been used.
+- **Human listening ratings are pending.** A blind listening kit exists, but
+  no ratings have been collected, so no naturalness claim is made.
 
 ## Known limitations
 
-On the fixed evaluation set, the 1,000-update diagnostic run reduced
-fully predicted phone error from 80.53% to 6.19% (three seen clips) and
-from 90.06% to 33.15% (four held-out clips). Those runs retained aligned
-pause tokens. The text-equivalent held-out run had 34.81% phone error
-and 108.70% word error and does not establish reliable novel speech.
-The expanded update-1,252 checkpoint brought that text-only held-out
-set to 13.81% phone error / 19.57% word error; six additional held-out
-clips scored 10.33% / 25.77%. These are small-sample recognition metrics
-and human listening quality has not been evaluated.
-
-- The expected voice and language coverage reflect one speaker and one corpus.
-  Prosody, pronunciations, novel text and recording-domain generalization
-  remain unmeasured.
-- Duration supervision depends on the quality and label compatibility of the
-  alignments. CTC blank spans do not precisely define phone boundaries.
-  Pitch and voicing depend on pYIN and the silence gate.
-- Validation uses aligned durations and reference conditioning, so mel loss
-  alone will not establish free-running synthesis quality or intelligibility.
-  The quality evaluator reports automated phone and optional word error,
-  including a text-input equivalent run without reference pauses.
-- The model rejects phones outside its training vocabulary and sequences above
-  configured limits. The decoder's attention cost grows quadratically with mel
-  sequence length. Pilot measurements are not full-corpus performance guarantees.
-- Vocoder support is for the upstream HiFi-GAN V1 architecture with a matching
-  mel frontend. A valid config and state dictionary do not guarantee that the
-  pretrained generator will handle predicted mels well.
+- Trained on about one hour of one speaker. Intonation is flat: questions do
+  not reliably rise. Rhythm is compressed at punctuation (the shortest pauses
+  of the systems measured).
+- Errors cluster in dense consonant clusters, sibilant sequences, rare words
+  and short function words.
+- Text expansion is rule-based. It covers currency, years, seven-digit phone
+  numbers and street abbreviations. Other numbers and written forms are
+  left to eSpeak's own reading.
+- WER, CER and PER are automated intelligibility proxies on small samples,
+  not naturalness measurements.
+- HiFi-GAN V1 accounts for most of the CPU inference time and memory.
+- Out-of-vocabulary IPA phones raise an error. Inputs above the configured
+  length limits are rejected; there is no long-text segmentation.
+- Alignment boundaries are frame-resolution CTC estimates. The confidence
+  gate can reject legitimate pronunciation variants.
 
 ## License and third-party components
 
@@ -74,5 +91,7 @@ design. HiFi-GAN ([paper](https://arxiv.org/abs/2010.05646),
 [upstream code](https://github.com/jik876/hifi-gan)) informs the vocoder adapter;
 the upstream code is MIT-licensed and is not bundled. Obtain the V1 generator
 checkpoint and configuration separately and verify the terms covering those
-specific assets. Apache 2.0 for OpenSpeech does not relicense third-party weights,
-datasets, or dependencies. See [NOTICE](NOTICE) for dependency licenses.
+specific assets. Piper and Kokoro are used only as locally measured benchmark
+baselines. Their weights are not bundled or used to train OpenSpeech. Apache
+2.0 for OpenSpeech does not relicense third-party weights, datasets or
+dependencies. See [NOTICE](NOTICE) for dependency licenses.

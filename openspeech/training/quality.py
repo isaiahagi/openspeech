@@ -47,3 +47,49 @@ def update_indices(size: int, group_size: int, seed: int, start_update: int):
             yield order[start:start + group_size]
         epoch += 1
         offset = 0
+
+
+def bucket_batches(lengths: list[int], max_frames: int, seed: int, epoch: int, pool: int = 64) -> list[list[int]]:
+    """Seeded length-bucketed batches: padded frames (longest x count) stay within max_frames.
+
+    Clips are shuffled, sorted by length inside pools of ``pool`` clips, packed greedily,
+    and the batch order is shuffled again, so padding is small but epochs still differ.
+    """
+    if max(lengths) > max_frames:
+        raise ValueError("A clip is longer than the batch frame budget")
+    generator = torch.Generator().manual_seed(seed + epoch)
+    order = torch.randperm(len(lengths), generator=generator).tolist()
+    batches = []
+    for start in range(0, len(order), pool):
+        current: list[int] = []
+        for index in sorted(order[start:start + pool], key=lambda i: lengths[i]):
+            longest = max([lengths[i] for i in current] + [lengths[index]])
+            if current and longest * (len(current) + 1) > max_frames:
+                batches.append(current)
+                current = []
+            current.append(index)
+        batches.append(current)
+    permutation = torch.randperm(len(batches), generator=generator).tolist()
+    return [batches[i] for i in permutation]
+
+
+def bucket_updates(lengths: list[int], max_frames: int, accumulation: int, seed: int, start_update: int):
+    """Yield groups of ``accumulation`` batches; resuming at an update restores the exact order."""
+    epoch, skipped = 0, 0
+    while True:
+        batches = bucket_batches(lengths, max_frames, seed, epoch)
+        groups = [batches[i:i + accumulation] for i in range(0, len(batches), accumulation)]
+        for group in groups:
+            if skipped < start_update:
+                skipped += 1
+                continue
+            yield group
+        epoch += 1
+
+
+def cosine_lr(peak: float, update: int, warmup: int, total: int, floor: float) -> float:
+    """Linear warmup from 10% to peak, then cosine decay to floor * peak at ``total`` updates."""
+    if update < warmup:
+        return peak * (0.1 + 0.9 * (update + 1) / warmup)
+    progress = min(1.0, (update - warmup) / max(1, total - warmup))
+    return peak * (floor + (1 - floor) * 0.5 * (1 + math.cos(math.pi * progress)))

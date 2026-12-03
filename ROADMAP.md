@@ -2,7 +2,7 @@
 
 Where OpenSpeech is headed. Plans change, nothing here is a promise or a date.
 
-**Current version:** `v0.1.2` · experimental
+**Current version:** `v0.2.0.dev0` · experimental
 
 ---
 
@@ -13,11 +13,13 @@ Where OpenSpeech is headed. Plans change, nothing here is a promise or a date.
 - [x] Forced alignment on a pilot subset
 - [x] Small-subset training, checkpoint resume and first synthesis
 - [x] Speech-quality experiment with fixed seen/held-out evaluation
+- [x] Memory-safe long training, text-only benchmark and competitor baselines
+- [x] Full LJSpeech download, verification and frozen splits
 
 ## Now
 
 - [ ] **Full-corpus training and quality evaluation**
-  Scale past the pilot and get real, repeatable quality numbers.
+  Scale past the pilot and get real, repeatable quality numbers. Full-corpus alignment is in progress.
 
 ## Coming soon
 

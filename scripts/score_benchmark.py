@@ -1,0 +1,146 @@
+"""Score every system in a benchmark directory with the same recognizers.
+
+Recognizers load one at a time and are released before the next (peak RAM ~1.5 GiB).
+All outputs are resampled to 16 kHz for recognition only.
+
+  WER / CER  Whisper base.en (pinned), Whisper English normalizer on both sides
+  PER        wav2vec2 eSpeak phone recognizer (pinned) vs eSpeak phones of the prompt
+
+These are automated intelligibility proxies, not naturalness measurements. PER is
+measured against eSpeak's pronunciation, which favors systems sharing that frontend.
+"""
+
+import argparse
+import csv
+import gc
+import json
+from pathlib import Path
+
+import librosa
+import numpy as np
+import soundfile as sf
+import torch
+
+from openspeech.audio.word_recognition import BENCHMARK_MODEL, BENCHMARK_REVISION, WordRecognizer
+from openspeech.data.ctc import SAMPLE_RATE, CTCAligner, phone_error_rate
+from openspeech.tokenizer import EnglishPhonemizer
+
+
+def edits(reference: list, hypothesis: list) -> int:
+    return round(phone_error_rate(reference, hypothesis) * len(reference)) if reference else len(hypothesis)
+
+
+def load_16k(path: Path) -> np.ndarray:
+    wave, rate = sf.read(path, dtype="float32")
+    return librosa.resample(wave, orig_sr=rate, target_sr=SAMPLE_RATE) if rate != SAMPLE_RATE else wave
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("benchmark", type=Path, help="Directory holding <system>/synthesis.json folders")
+    parser.add_argument("--threads", type=int, default=6)
+    parser.add_argument("--word-model-cache", type=Path, default=Path("cache/whisper"))
+    args = parser.parse_args()
+    torch.set_num_threads(args.threads)
+    systems = {path.parent.name: json.loads(path.read_text(encoding="utf-8"))
+               for path in sorted(args.benchmark.glob("*/synthesis.json"))}
+    if not systems:
+        raise SystemExit("No synthesis.json files found")
+
+    score_keys = ("asr_hypothesis", "word_count", "char_count", "word_edits", "char_edits",
+                  "phone_count", "phone_edits")
+    pending = {}
+    for name, summary in systems.items():
+        cache = args.benchmark / name / "scores.json"
+        cached = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else {}
+        if all(item["id"] in cached for item in summary["items"]):
+            for item in summary["items"]:
+                item.update(cached[item["id"]])
+        else:
+            pending[name] = summary
+    recognizer = WordRecognizer(args.word_model_cache, BENCHMARK_MODEL, BENCHMARK_REVISION) if pending else None
+    for name, summary in pending.items():
+        for item in summary["items"]:
+            wave = load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")
+            hypothesis, _, _ = recognizer.score(wave, item["text"])
+            ref_words = recognizer.normalize(item["text"]).split()
+            hyp_words = recognizer.normalize(hypothesis).split()
+            vocab = {w: i for i, w in enumerate(dict.fromkeys(ref_words + hyp_words))}
+            ref_chars, hyp_chars = list(" ".join(ref_words)), list(" ".join(hyp_words))
+            item.update(asr_hypothesis=hypothesis, word_count=len(ref_words), char_count=len(ref_chars),
+                        word_edits=edits([vocab[w] for w in ref_words], [vocab[w] for w in hyp_words]),
+                        char_edits=edits(ref_chars, hyp_chars))
+        print(f"WER pass: {name}", flush=True)
+    del recognizer
+    gc.collect()
+
+    phonemize = EnglishPhonemizer(expand=True)
+    aligner = CTCAligner(Path("cache/ctc")) if pending else None
+    for name, summary in pending.items():
+        for item in summary["items"]:
+            expected = [aligner.vocabulary[p] for p in phonemize(item["text"]) if p in aligner.vocabulary]
+            observed = aligner.greedy_phones(aligner.emissions(load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")))
+            item.update(phone_count=len(expected), phone_edits=edits(expected, observed))
+        print(f"PER pass: {name}", flush=True)
+        (args.benchmark / name / "scores.json").write_text(json.dumps(
+            {item["id"]: {k: item[k] for k in score_keys} for item in summary["items"]}, indent=1) + "\n",
+            encoding="utf-8")
+    del aligner
+    gc.collect()
+
+    rows, table = [], []
+    for name, summary in systems.items():
+        groups = {"all": summary["items"]}
+        for item in summary["items"]:
+            groups.setdefault(item["set"], []).append(item)
+        result = {"system": name}
+        for group, items in groups.items():
+            total = lambda key: sum(i[key] for i in items)
+            result[group] = {
+                "prompts": len(items),
+                "wer": total("word_edits") / total("word_count"),
+                "cer": total("char_edits") / total("char_count"),
+                "per": total("phone_edits") / total("phone_count"),
+                "aggregate_rtf": total("synthesis_seconds") / total("seconds"),
+                "mean_peak": float(np.mean([i["peak"] for i in items])),
+                "mean_rms": float(np.mean([i["rms"] for i in items])),
+                "clipped_prompts": sum(i["clipped_fraction"] > 0 for i in items),
+                "mean_leading_silence_s": float(np.mean([i["leading_silence_s"] for i in items])),
+                "mean_trailing_silence_s": float(np.mean([i["trailing_silence_s"] for i in items])),
+                "mean_longest_pause_s": float(np.mean([i["longest_pause_s"] for i in items])),
+                "seconds_per_word": total("seconds") / total("word_count"),
+            }
+        for key in ("family", "total_parameters", "acoustic_parameters", "deployable_fp32_weights_mib",
+                    "peak_process_ram_mib", "native_sample_rate", "threads", "load_seconds"):
+            result[key] = summary.get(key)
+        table.append(result)
+        for item in summary["items"]:
+            rows.append({"system": name, **{k: item[k] for k in (
+                "id", "set", "category", "text", "asr_hypothesis", "word_count", "word_edits", "char_count",
+                "char_edits", "phone_count", "phone_edits", "seconds", "synthesis_seconds", "rtf", "peak",
+                "rms", "clipped_fraction", "leading_silence_s", "trailing_silence_s", "longest_pause_s")}})
+    (args.benchmark / "results.json").write_text(json.dumps(
+        {"recognizers": {"words": f"{BENCHMARK_MODEL}@{BENCHMARK_REVISION}",
+                         "phones": "facebook/wav2vec2-lv-60-espeak-cv-ft@ae45363b"},
+         "systems": table}, indent=2) + "\n", encoding="utf-8")
+    with (args.benchmark / "results.csv").open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+    with (args.benchmark / "summary.csv").open("w", newline="", encoding="utf-8") as stream:
+        fields = ["system", "set", "prompts", "wer", "cer", "per", "aggregate_rtf", "peak_process_ram_mib",
+                  "total_parameters", "acoustic_parameters", "deployable_fp32_weights_mib", "native_sample_rate"]
+        writer = csv.DictWriter(stream, fieldnames=fields)
+        writer.writeheader()
+        for result in table:
+            for group in [g for g in ("all", "showcase", "dev", "final") if g in result]:
+                writer.writerow({"system": result["system"], "set": group, **{k: result[group][k] for k in (
+                    "prompts", "wer", "cer", "per", "aggregate_rtf")}, **{k: result[k] for k in fields[7:]}})
+    for result in table:
+        a = result["all"]
+        print(f"{result['system']:28s} WER {a['wer']:.1%}  CER {a['cer']:.1%}  PER {a['per']:.1%}  "
+              f"RTF {a['aggregate_rtf']:.3f}  RAM {result['peak_process_ram_mib']:.0f} MiB")
+
+
+if __name__ == "__main__":
+    main()

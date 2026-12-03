@@ -9,18 +9,20 @@ from openspeech.data.ctc import phone_error_rate
 
 MODEL = "openai/whisper-tiny.en"
 REVISION = "87c7102498dcde7456f24cfd30239ca606ed9063"
+BENCHMARK_MODEL = "openai/whisper-base.en"
+BENCHMARK_REVISION = "911407f4214e0e1d82085af863093ec0b66f9cd6"
 
 
 class WordRecognizer:
-    def __init__(self, cache: Path):
+    def __init__(self, cache: Path, model: str = MODEL, revision: str = REVISION):
         from huggingface_hub import snapshot_download
         from transformers import WhisperForConditionalGeneration, WhisperProcessor
 
-        directory = cache / REVISION
+        directory = cache / revision
         files = ("config.json", "generation_config.json", "preprocessor_config.json",
                  "tokenizer.json", "tokenizer_config.json", "normalizer.json", "model.safetensors")
         if not all((directory / name).is_file() for name in files):
-            snapshot_download(MODEL, revision=REVISION, local_dir=directory,
+            snapshot_download(model, revision=revision, local_dir=directory,
                               allow_patterns=["*.json", "merges.txt", "model.safetensors"])
         self.processor = WhisperProcessor.from_pretrained(directory, local_files_only=True)
         self.model = WhisperForConditionalGeneration.from_pretrained(
@@ -42,3 +44,6 @@ class WordRecognizer:
         rate = phone_error_rate([ids[word] for word in reference_words],
                                 [ids[word] for word in observed_words])
         return hypothesis, rate, len(reference_words)
+
+    def normalize(self, text: str) -> str:
+        return " ".join(self.processor.tokenizer.normalize(text).split())
