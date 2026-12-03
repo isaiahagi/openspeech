@@ -359,18 +359,31 @@ def manifest(args) -> None:
             else:
                 splits[name].append(key)
     vocabulary = Vocabulary([PAD, SILENCE, *sorted(inventory - {SILENCE})])
-    examples = {key: vocabulary.encode(ok[key]["phones"]) for name in splits for key in splits[name]}
-    digest = hashlib.sha256()
-    for key in sorted(examples):
-        digest.update(key.encode("ascii"))
-        digest.update(bytes.fromhex(ok[key]["sha256"]))
+
+    def digest_of(keys) -> str:
+        digest = hashlib.sha256()
+        for key in sorted(keys):
+            digest.update(key.encode("ascii"))
+            digest.update(bytes.fromhex(ok[key]["sha256"]))
+        return digest.hexdigest()
+
+    # The training manifest holds only train and validation, so training and
+    # checkpoint selection cannot read the final test split. Test IDs live apart.
+    examples = {key: vocabulary.encode(ok[key]["phones"]) for name in ("train", "validation")
+                for key in splits[name]}
     payload = {
         **PROJECT_METADATA, "audio": config.to_dict()["audio"], "feature_frontend": FEATURE_FRONTEND,
-        "text_frontend": FRONTEND, "vocabulary": list(vocabulary.symbols), "splits": splits,
-        "examples": examples, "features_sha256": digest.hexdigest(), "excluded_length": [],
+        "text_frontend": FRONTEND, "vocabulary": list(vocabulary.symbols),
+        "splits": {"train": splits["train"], "validation": splits["validation"]},
+        "examples": examples, "features_sha256": digest_of(examples), "excluded_length": [],
     }
     (args.cache / "manifest.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
                                               encoding="utf-8")
+    (args.cache / "test-split.json").write_text(json.dumps({
+        "purpose": "final test only; never used for training or checkpoint selection",
+        "ids": splits["test"], "features_sha256": digest_of(splits["test"]),
+        "examples": {key: vocabulary.encode(ok[key]["phones"]) for key in splits["test"]},
+    }, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     reasons = Counter()
     for record in decisions.values():
         if record["status"] == "rejected":
