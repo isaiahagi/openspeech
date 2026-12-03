@@ -9,6 +9,7 @@
     <a href="#roadmap">Roadmap</a>
   </p>
   <p><strong>v0.1.2</strong> · Experimental · Speech-quality research</p>
+  <img src="assets/banner.png" alt="OpenSpeech." width="100%" />
 </div>
 
 ---
