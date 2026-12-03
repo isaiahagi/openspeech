@@ -25,6 +25,9 @@ Direct software dependencies (not bundled):
   and psutil (BSD-3-Clause).
 - Optional alignment model: facebook/wav2vec2-lv-60-espeak-cv-ft
   (Apache-2.0 on the model card), used for alignment and phone recognition.
+- Optional recognition model: openai/whisper-tiny.en (Apache-2.0 on the
+  model card), used for word-error evaluation. Pillow (HPND) renders mel
+  comparisons.
 
 Consult the notices for the exact dependency builds and any transitive
 dependencies when redistributing an environment. LJSpeech, external alignment

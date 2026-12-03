@@ -8,7 +8,7 @@
     <a href="#getting-started">Getting Started</a> ·
     <a href="#roadmap">Roadmap</a>
   </p>
-  <p><strong>v0.1.1</strong> · Experimental · Training readiness</p>
+  <p><strong>v0.1.2</strong> · Experimental · Speech-quality research</p>
 </div>
 
 ---
@@ -17,12 +17,19 @@
 
 OpenSpeech is a CPU-first research project exploring lightweight, natural-sounding English text-to-speech. Its acoustic model is trained from random initialization, with explicit modeling of duration, pitch, voicing and energy.
 
-This release adds a bounded LJSpeech download, a phoneme forced aligner, CPU
-validation, and a 100-update experiment on 16 aligned recordings. Total
-loss on those clips fell from 37.326 to 1.919. See the
-[experiment log](research/experiments/001-training-readiness.md) for measured
-results. The two initial synthesis attempts had high automated phone error.
-No weights or audio are distributed with this repository.
+This release adds controlled acoustic conditioning comparisons, fixed
+seen/held-out synthesis evaluation and a resumable quality trainer. See
+the [speech-quality experiment](research/experiments/002-speech-quality.md)
+for measured results and the [readiness run](research/experiments/001-training-readiness.md)
+for the 0.1.1 baseline. No weights or audio are distributed with this repository.
+
+The 1,000-update diagnostic run reduced fixed-set phone error from 80.53%
+to 6.19% on seen clips and from 90.06% to 33.15% on held-out clips with
+predicted acoustic conditioning. These comparisons retained aligned pause
+tokens. The expanded 585-clip run reached 1,252 updates and **13.81%
+phone error / 19.57% word error** on four fixed text-only held-out
+sentences. These are automated pilot measurements; unseen examples
+still contain errors.
 
 ## Model specifications
 
@@ -104,7 +111,9 @@ are unmeasured. For a CUDA machine, install the matching PyTorch build and set
 The subset tool extracts the first 50 matched clips in archive order from a
 32 MiB HTTP range of the official, US public-domain
 [LJSpeech 1.1](https://keithito.com/LJ-Speech-Dataset/) archive. It refuses a full
-response. You can also supply any local LJSpeech folder with `metadata.csv`
+response. For a larger pilot, `--count 950 --max-mib 320` requests a
+bounded archive prefix and still refuses unsliced responses. You can also
+supply any local LJSpeech folder with `metadata.csv`
 and `wavs/`.
 
 The alignment command downloads a pinned
@@ -126,7 +135,9 @@ does not certify exact boundaries. Preprocessing reads the explicit
 External alignments (e.g. MFA) are also supported if their `phones` intervals
 use matching IPA labels, original WAV times, and `sil`, `sp` or empty labels
 for pauses. For external alignments covering the whole dataset, omit
-`--metadata`.
+`--metadata`. To reuse a compatible alignment report for the same audio
+and transcripts, pass `--reuse` with its directory. The aligner checks the
+model revision and confidence gate and revalidates each copied TextGrid.
 
 ```powershell
 python scripts/fetch_ljspeech_subset.py
@@ -145,8 +156,48 @@ phone can have a zero-frame target. Over-limit examples are logged and recorded
 in the manifest. The seeded train/validation split, training vocabulary and
 per-utterance `.npz` features are published together to a new cache directory.
 Treat completed caches as immutable and use a new cache path when rebuilding.
+To recover temporary `.npz` files after an interrupted feature build, pass
+`--reuse-features` with the feature directory from the **same audio and
+frontend settings**. OpenSpeech revalidates durations, dimensions and
+values before reusing each archive.
+Pass `--validation-ids` with one WAV stem per line when expanding the cache
+to preserve existing held-out clips. The vocabulary is built from the
+training split; extra validation clips are selected without removing the
+last training example for any phone. Duplicate normalized transcripts stay
+in the same split. Train a fresh model on a different vocabulary.
 
 ## Train
+
+### Speech-quality experiment
+
+Start with the existing 35-clip pilot cache and a short staged run:
+
+```powershell
+python scripts/train_quality.py --cache cache/ljspeech-50 --clips 16 --steps 1000 --interval 500 --milestones 100 300 --output checkpoints/quality-stage-a
+python scripts/evaluate_quality.py --checkpoint checkpoints/quality-stage-a/step-01000.pt --cache cache/ljspeech-50 --output samples/quality-stage-a --modes reference predicted_timing predicted_prosody free text --word-dataset datasets/ljspeech-50
+```
+
+`train_quality.py` records loss and resource use, saves numbered checkpoints
+with optimizer and RNG state, and enforces a session budget under two hours.
+Use `--resume` with the original configuration, cache, and clip count to
+continue from a numbered checkpoint. Do not transfer the checkpoint to a
+new vocabulary. The evaluator writes per-clip audio, common-scale mel
+panels and a JSON report. The `text` mode has no alignment-supplied pauses.
+`--word-dataset` optionally downloads the pinned, CPU-only Whisper tiny.en
+recognizer (about 151 MB) solely to measure automated word error. The
+default phoneme recognizer is the existing eSpeak CTC model.
+
+After a successful diagnostic gate, prepare an expanded cache before
+starting a fresh pilot. Keep the fixed evaluation recordings out of training:
+
+```powershell
+python scripts/fetch_ljspeech_subset.py --count 950 --max-mib 320 --output datasets/ljspeech-950
+python scripts/align_ljspeech.py --dataset datasets/ljspeech-950 --output alignments/ljspeech-950 --cpu-threads 4
+(Get-Content configs/quality_eval.json -Raw | ConvertFrom-Json).held_out | Set-Content -Encoding utf8 cache/quality-validation-ids.txt
+python scripts/preprocess.py --config configs/openspeech_0.1.2_quality.yaml --dataset datasets/ljspeech-950 --alignments alignments/ljspeech-950 --metadata alignments/ljspeech-950/accepted.csv --validation-ids cache/quality-validation-ids.txt --output cache/ljspeech-950
+```
+
+### Readiness baseline and epoch trainer
 
 To repeat the bounded CPU experiment (16 training clips, batch size 2, six
 threads, up to 100 optimizer updates or 30 minutes), use the 0.1.1 experiment

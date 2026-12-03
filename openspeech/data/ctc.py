@@ -107,10 +107,10 @@ class CTCAligner:
         from huggingface_hub import snapshot_download
         from transformers import Wav2Vec2FeatureExtractor, Wav2Vec2ForCTC
 
-        model_dir = Path(snapshot_download(
-            MODEL_ID, revision=MODEL_REVISION, local_dir=cache / MODEL_REVISION,
-            allow_patterns=["config.json", "preprocessor_config.json", "vocab.json", "pytorch_model.bin"],
-        ))
+        model_dir = cache / MODEL_REVISION
+        files = ["config.json", "preprocessor_config.json", "vocab.json", "pytorch_model.bin"]
+        if not all((model_dir / name).is_file() for name in files):
+            snapshot_download(MODEL_ID, revision=MODEL_REVISION, local_dir=model_dir, allow_patterns=files)
         self.vocabulary = json.loads((model_dir / "vocab.json").read_text(encoding="utf-8"))
         self.extractor = Wav2Vec2FeatureExtractor.from_pretrained(model_dir, local_files_only=True)
         self.model = Wav2Vec2ForCTC.from_pretrained(
@@ -121,6 +121,18 @@ class CTCAligner:
             raise ValueError("Unexpected CTC blank ID or input sampling rate")
 
     @torch.inference_mode()
+    def emissions(self, samples: np.ndarray) -> np.ndarray:
+        if len(samples) < RECEPTIVE_FIELD:
+            raise ValueError("Recording is too short for wav2vec2")
+        inputs = self.extractor(samples, sampling_rate=SAMPLE_RATE, return_tensors="pt")
+        return self.model(**inputs).logits[0].log_softmax(-1).numpy()
+
+    def greedy_phones(self, log_probs: np.ndarray) -> list[int]:
+        greedy = log_probs.argmax(axis=1)
+        collapsed = greedy[np.r_[True, greedy[1:] != greedy[:-1]]]
+        return collapsed[collapsed != self.blank].tolist()
+
+    @torch.inference_mode()
     def align(self, wave: np.ndarray, sample_rate: int, phones: list[str],
               max_phone_error: float) -> tuple[list[tuple[float, float, str]], float, float]:
         unknown = sorted(set(phones) - self.vocabulary.keys())
@@ -128,13 +140,8 @@ class CTCAligner:
             raise ValueError(f"Phones outside CTC inventory: {', '.join(unknown)}")
         targets = [self.vocabulary[phone] for phone in phones]
         samples = librosa.resample(wave, orig_sr=sample_rate, target_sr=SAMPLE_RATE)
-        if len(samples) < RECEPTIVE_FIELD:
-            raise ValueError("Recording is too short for wav2vec2")
-        inputs = self.extractor(samples, sampling_rate=SAMPLE_RATE, return_tensors="pt")
-        log_probs = self.model(**inputs).logits[0].log_softmax(-1).numpy()
-        greedy = log_probs.argmax(axis=1)
-        collapsed = greedy[np.r_[True, greedy[1:] != greedy[:-1]]]
-        error = phone_error_rate(targets, collapsed[collapsed != self.blank].tolist())
+        log_probs = self.emissions(samples)
+        error = phone_error_rate(targets, self.greedy_phones(log_probs))
         if error > max_phone_error:
             raise ValueError(f"Greedy phone error {error:.1%} exceeds {max_phone_error:.1%}")
         path = forced_path(log_probs, targets, self.blank)
@@ -142,7 +149,8 @@ class CTCAligner:
         confidence = float(np.exp(np.mean(peaks)))
         if confidence < 0.25 or np.min(peaks) < np.log(0.003):
             raise ValueError(f"Weak forced path: mean phone peak {confidence:.3f}, "
-                             f"lowest peak {np.exp(np.min(peaks)):.4f}")
+                             f"lowest peak {np.exp(np.min(peaks)):.4g} "
+                             f"at phone {phones[int(np.argmin(peaks))]!r} (greedy error {error:.1%})")
         windows = np.lib.stride_tricks.sliding_window_view(samples, RECEPTIVE_FIELD)[::STRIDE]
         rms = np.sqrt(np.mean(windows**2, axis=1))
         if rms.shape != path.shape:

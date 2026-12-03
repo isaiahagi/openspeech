@@ -5,8 +5,11 @@ import json
 import logging
 import random
 import re
+import shutil
+from collections import Counter
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from zipfile import BadZipFile
 
 import numpy as np
 import torch
@@ -14,7 +17,7 @@ import torch
 from openspeech.audio.features import FEATURE_FRONTEND, FeatureExtractor, load_wave
 from openspeech.config import PROJECT_METADATA, Config
 from openspeech.data.alignment import aligned_durations
-from openspeech.tokenizer import FRONTEND, PAD, SILENCE, EnglishPhonemizer, Vocabulary
+from openspeech.tokenizer import FRONTEND, PAD, SILENCE, EnglishPhonemizer, Vocabulary, normalize_text
 
 LOGGER = logging.getLogger(__name__)
 
@@ -32,8 +35,42 @@ def read_metadata(root: Path, metadata: Path | None = None) -> list[tuple[str, s
     return sorted(records.items())
 
 
+def split_with_phone_coverage(ids: list[str], phones_by_id: dict[str, list[str]], fixed: set[str],
+                              validation_size: int, transcripts: dict[str, str] | None = None
+                              ) -> dict[str, list[str]]:
+    """Keep the validation clips independent without leaving validation-only symbols."""
+    groups: dict[str, list[str]] = {}
+    for key in ids:
+        text_key = (re.sub(r"[^\w]+", " ", normalize_text(transcripts[key]).casefold()).strip()
+                    if transcripts is not None else key)
+        groups.setdefault(text_key, []).append(key)
+    fixed = {key for group in groups.values() if fixed.intersection(group) for key in group}
+    remaining = [key for key in ids if key not in fixed]
+    symbols = {key: set(phones_by_id[key]) for key in ids}
+    train_support = Counter(phone for key in remaining for phone in symbols[key])
+    unsupported = sorted({phone for key in fixed for phone in symbols[key] if not train_support[phone]})
+    if unsupported:
+        raise ValueError(f"Fixed validation phones are missing from the training pool: {unsupported}")
+    validation = sorted(fixed)
+    held_out = set(fixed)
+    for group in groups.values():
+        if len(validation) >= validation_size:
+            break
+        if group[0] in fixed:
+            continue
+        requirements = Counter(phone for key in group for phone in symbols[key])
+        if all(train_support[phone] > count for phone, count in requirements.items()):
+            train_support.subtract(requirements)
+            validation.extend(group)
+            held_out.update(group)
+    if not validation:
+        raise ValueError("No validation clips can be held out without losing training phone coverage")
+    return {"train": [key for key in ids if key not in held_out], "validation": validation}
+
+
 def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
-                phonemize: EnglishPhonemizer, metadata: Path | None = None) -> None:
+                phonemize: EnglishPhonemizer, metadata: Path | None = None,
+                validation_ids: set[str] | None = None, reuse_features: Path | None = None) -> None:
     if output.exists():
         raise FileExistsError(f"Cache already exists: {output}")
     torch.set_num_threads(config.training.cpu_threads)
@@ -57,6 +94,7 @@ def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
         (cache / "features").mkdir(parents=True)
         phones_by_id = {}
         excluded = []
+        reused = 0
         feature_digest = hashlib.sha256()
         for index, (utterance, text) in enumerate(records, start=1):
             try:
@@ -74,11 +112,28 @@ def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
                     excluded.append(utterance)
                     LOGGER.warning("Excluded %s: exceeds configured phone or frame limits", utterance)
                     continue
-                features = extractor(wave)
-                if any(len(value) != frames or not np.isfinite(value).all() for value in features.values()):
-                    raise ValueError("Non-finite features or feature frame mismatch")
                 feature_path = cache / "features" / f"{utterance}.npz"
-                np.savez(feature_path, durations=durations, **features)
+                previous = reuse_features / feature_path.name if reuse_features else None
+                reuse = False
+                if previous and previous.is_file():
+                    try:
+                        with np.load(previous, allow_pickle=False) as saved:
+                            reuse = (np.array_equal(saved["durations"], durations)
+                                     and saved["mel"].shape == (frames, config.audio.n_mels)
+                                     and all(saved[key].shape == (frames,) for key in ("pitch", "energy", "voiced"))
+                                     and saved["voiced"].dtype == np.bool_
+                                     and all(saved[key].dtype == np.float32 and np.isfinite(saved[key]).all()
+                                             for key in ("mel", "pitch", "energy")))
+                    except (OSError, ValueError, KeyError, BadZipFile):
+                        LOGGER.warning("Recomputing incomplete features for %s", utterance)
+                if reuse:
+                    shutil.copyfile(previous, feature_path)
+                    reused += 1
+                else:
+                    features = extractor(wave)
+                    if any(len(value) != frames or not np.isfinite(value).all() for value in features.values()):
+                        raise ValueError("Non-finite features or feature frame mismatch")
+                    np.savez(feature_path, durations=durations, **features)
                 feature_digest.update(utterance.encode("ascii"))
                 feature_digest.update(hashlib.sha256(feature_path.read_bytes()).digest())
                 phones_by_id[utterance] = phones
@@ -90,9 +145,15 @@ def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
         ids = sorted(phones_by_id)
         if len(ids) < 2:
             raise ValueError("At least two eligible utterances are required")
+        fixed = validation_ids or set()
+        if fixed - phones_by_id.keys() or len(fixed) >= len(ids):
+            raise ValueError(f"Invalid fixed validation IDs: {sorted(fixed - phones_by_id.keys())}")
         random.Random(config.training.seed).shuffle(ids)
         n_validation = max(1, min(len(ids) - 1, round(len(ids) * config.data.validation_fraction)))
-        splits = {"train": ids[n_validation:], "validation": ids[:n_validation]}
+        splits = split_with_phone_coverage(ids, phones_by_id, fixed, n_validation, dict(records))
+        if len(splits["validation"]) < n_validation:
+            LOGGER.warning("Held out %d instead of %d clips to preserve training phone coverage",
+                           len(splits["validation"]), n_validation)
         inventory = {phone for key in splits["train"] for phone in phones_by_id[key]}
         vocabulary = Vocabulary([PAD, SILENCE, *sorted(inventory - {SILENCE})])
         examples = {}
@@ -118,3 +179,5 @@ def build_cache(root: Path, alignment_root: Path, output: Path, config: Config,
         cache.rename(output)
     LOGGER.info("Cached %d training and %d validation utterances (%d excluded)",
                 len(splits["train"]), len(splits["validation"]), len(excluded))
+    if reuse_features:
+        LOGGER.info("Reused %d validated feature archives", reused)

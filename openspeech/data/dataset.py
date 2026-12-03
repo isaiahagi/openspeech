@@ -21,7 +21,7 @@ def load_manifest(root: Path, config: Config) -> tuple[dict, str]:
     manifest = json.loads(payload)
     expected = {**PROJECT_METADATA, "audio": config.to_dict()["audio"],
                 "feature_frontend": FEATURE_FRONTEND, "text_frontend": FRONTEND}
-    if (manifest.get("version") not in {"0.1.0", PROJECT_METADATA["version"]}
+    if (manifest.get("version") not in {"0.1.0", "0.1.1", PROJECT_METADATA["version"]}
             or any(manifest.get(key) != value for key, value in expected.items() if key != "version")):
         raise ValueError("Cache metadata does not match this OpenSpeech audio configuration")
     train = manifest["splits"]["train"]

@@ -26,5 +26,7 @@ def loss_terms(pred: dict[str, Tensor], batch: dict[str, Tensor]) -> dict[str, t
     }
 
 
-def total_loss(terms: dict[str, tuple[Tensor, Tensor]]) -> Tensor:
-    return torch.stack([value / count.clamp_min(1) for value, count in terms.values()]).sum()
+def total_loss(terms: dict[str, tuple[Tensor, Tensor]],
+               weights: dict[str, float] | None = None) -> Tensor:
+    return torch.stack([value / count.clamp_min(1) * (weights[key] if weights is not None else 1)
+                        for key, (value, count) in terms.items()]).sum()

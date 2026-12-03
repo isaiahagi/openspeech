@@ -11,18 +11,21 @@ from urllib.request import Request, urlopen
 import soundfile as sf
 
 URL = "https://data.keithito.com/data/speech/LJSpeech-1.1.tar.bz2"
-PREFIX_BYTES = 32 * 1024**2
+MIB = 1024**2
 MEMBER = re.compile(r"LJSpeech-1\.1/wavs/(LJ[0-9]+-[0-9]+)\.wav")
 
 
-def fetch(output: Path, count: int) -> None:
+def fetch(output: Path, count: int, max_mib: int = 32) -> None:
+    if not 1 <= max_mib <= 384 or not 1 <= count <= 1300:
+        raise ValueError("Use at most 384 MiB and 1,300 clips for a bounded extraction")
+    prefix_bytes = max_mib * MIB
     if output.exists():
         raise FileExistsError(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    request = Request(URL, headers={"Range": f"bytes=0-{PREFIX_BYTES - 1}"})
+    request = Request(URL, headers={"Range": f"bytes=0-{prefix_bytes - 1}"})
     with TemporaryDirectory(dir=output.parent) as temporary, urlopen(request, timeout=60) as response:
         length = int(response.headers.get("Content-Length", "0"))
-        if (response.status != 206 or not 0 < length <= PREFIX_BYTES
+        if (response.status != 206 or not 0 < length <= prefix_bytes
                 or not response.headers.get("Content-Range", "").startswith(f"bytes 0-{length - 1}/")):
             raise ValueError("Server did not honor the bounded range; no full-corpus download attempted")
         subset = Path(temporary) / "subset"
@@ -66,9 +69,10 @@ def fetch(output: Path, count: int) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path("datasets/ljspeech-50"))
-    parser.add_argument("--count", type=int, default=50, choices=range(1, 51), metavar="1..50")
+    parser.add_argument("--count", type=int, default=50, metavar="1..1300")
+    parser.add_argument("--max-mib", type=int, default=32, metavar="1..384")
     args = parser.parse_args()
-    fetch(args.output, args.count)
+    fetch(args.output, args.count, args.max_mib)
 
 
 if __name__ == "__main__":

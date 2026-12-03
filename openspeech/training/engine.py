@@ -21,10 +21,11 @@ LOGGER = logging.getLogger(__name__)
 
 
 def batch_losses(model: OpenSpeech, batch: dict[str, Tensor],
-                 device: torch.device) -> dict[str, tuple[Tensor, Tensor]]:
+                 device: torch.device, *, predicted_prosody: bool = False) -> dict[str, tuple[Tensor, Tensor]]:
     batch = {key: value.to(device) for key, value in batch.items()}
+    prosody = {} if predicted_prosody else {key: batch[key] for key in ("pitch", "voiced", "energy")}
     prediction = model(batch["phones"], batch["phone_lengths"], durations=batch["durations"],
-                       pitch=batch["pitch"], voiced=batch["voiced"], energy=batch["energy"])
+                       detach_conditioning=predicted_prosody, **prosody)
     return loss_terms(prediction, batch)
 
 
@@ -77,8 +78,8 @@ def train(config: Config, cache: Path, output: Path, log_dir: Path,
     updates = 0
     if resume is not None:
         state = load_checkpoint(resume)
-        if state.get("kind") == "overfit":
-            raise ValueError("An overfit benchmark checkpoint is for inference, not epoch resume")
+        if state.get("kind") in {"overfit", "quality"}:
+            raise ValueError("Resume step-based training with its original command, not the epoch trainer")
         if any(state.get(key) != value for key, value in provenance.items()):
             raise ValueError("Resume requires matching config, vocabulary, cache and device type")
         model.load_state_dict(state["model"])

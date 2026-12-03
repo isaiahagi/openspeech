@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "openspeech"
-version = "0.1.1"
+version = "0.1.2"
 description = "CPU-first neural text-to-speech research in PyTorch"
 readme = "README.md"
 requires-python = ">=3.10,<3.13"
@@ -27,6 +27,7 @@ readiness = [
     "transformers>=4.57.6,<5",
     "torch>=2.6",
     "psutil>=6,<9",
+    "Pillow>=10",
 ]
 
 [project.urls]

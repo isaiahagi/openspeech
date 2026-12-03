@@ -109,7 +109,7 @@ class OpenSpeech(nn.Module):
 
     def forward(self, phones: Tensor, phone_lengths: Tensor, *, durations: Tensor | None = None,
                 pitch: Tensor | None = None, voiced: Tensor | None = None,
-                energy: Tensor | None = None) -> dict[str, Tensor]:
+                energy: Tensor | None = None, detach_conditioning: bool = False) -> dict[str, Tensor]:
         if phones.size(1) > self.config.max_phonemes:
             raise ValueError("Phone sequence too long; shorten input text")
         phone_pad = padding_mask(phone_lengths, phones.size(1))
@@ -132,6 +132,9 @@ class OpenSpeech(nn.Module):
         conditioning_pitch = log_pitch if pitch is None else pitch
         conditioning_voiced = (voiced_logit >= 0) if voiced is None else voiced
         conditioning_energy = log_energy if energy is None else energy
+        if detach_conditioning:
+            conditioning_pitch = conditioning_pitch.detach()
+            conditioning_energy = conditioning_energy.detach()
         pitch_input = torch.stack((conditioning_pitch.masked_fill(~conditioning_voiced, 0),
                                    conditioning_voiced.to(x.dtype)), dim=-1)
         x = x + self.pitch_condition(pitch_input) + self.energy_condition(conditioning_energy.unsqueeze(-1))
