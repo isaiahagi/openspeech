@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "openspeech"
+version = "0.1.0"
+description = "CPU-first neural text-to-speech research in PyTorch"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+license = {text = "Apache-2.0"}
+dependencies = [
+    "torch>=2.5,<3",
+    "numpy>=1.24,<3",
+    "PyYAML>=6,<7",
+    "soundfile>=0.12,<1",
+    "librosa>=0.10.2,<0.12",
+    "phonemizer>=3.3,<4",
+    "praatio>=6,<7",
+    "tensorboard>=2.17,<3",
+]
+
+[project.urls]
+Repository = "https://github.com/isaiahagi/openspeech"
+
+[tool.setuptools.packages.find]
+include = ["openspeech*"]

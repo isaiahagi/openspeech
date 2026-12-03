@@ -1,0 +1,28 @@
+OpenSpeech
+Copyright 2026 the OpenSpeech contributors
+
+OpenSpeech original source code is licensed under the Apache License,
+Version 2.0. See LICENSE.
+
+Research and interoperability references:
+- FastSpeech 2, Ren et al. (https://arxiv.org/abs/2006.04558)
+- HiFi-GAN, Kong et al. (https://arxiv.org/abs/2010.05646)
+  Upstream implementation: https://github.com/jik876/hifi-gan (MIT).
+  Upstream source and pretrained weights are not included.
+
+Direct software dependencies (not bundled):
+- PyTorch: BSD-3-Clause core; distributions include additional licensed code.
+- NumPy: BSD-3-Clause core; distributions include additional licensed code.
+- PyYAML: MIT.
+- SoundFile: BSD-3-Clause; binary wheels can include libsndfile (LGPL-2.1-or-later).
+- librosa: ISC.
+- phonemizer: GPL-3.0-or-later.
+- eSpeak NG: GPL-3.0-or-later; separately installed shared library.
+- praatio: MIT.
+- TensorBoard: Apache-2.0.
+
+Consult the notices for the exact dependency builds and any transitive
+dependencies when redistributing an environment. LJSpeech, external alignment
+tools/models, and HiFi-GAN weights/configurations are obtained separately under
+their respective terms. The OpenSpeech license does not grant rights to those
+assets.

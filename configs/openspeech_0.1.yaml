@@ -1,0 +1,36 @@
+audio:
+  sample_rate: 22050
+  n_fft: 1024
+  win_length: 1024
+  hop_length: 256
+  n_mels: 80
+  fmin: 0.0
+  fmax: 8000.0
+  pitch_min: 65.0
+  pitch_max: 450.0
+  silence_rms: 0.001
+model:
+  hidden: 256
+  heads: 4
+  encoder_layers: 3
+  decoder_layers: 3
+  ff_hidden: 768
+  predictor_hidden: 192
+  dropout: 0.1
+  max_phonemes: 512
+  max_frames: 1600
+  max_phone_frames: 200
+data:
+  validation_fraction: 0.02
+  phone_tier: phones
+training:
+  seed: 1337
+  epochs: 100
+  batch_size: 4
+  accumulation: 4
+  workers: 0
+  cpu_threads: 8
+  learning_rate: 0.0003
+  lr_decay: 0.99
+  grad_clip: 1.0
+  log_every: 20

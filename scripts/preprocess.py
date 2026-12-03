@@ -1,0 +1,26 @@
+"""Preprocess local LJSpeech audio and aligned TextGrids."""
+
+import argparse
+import logging
+from pathlib import Path
+
+from openspeech.config import DEFAULT_CONFIG, load_config
+from openspeech.data.preprocessing import build_cache
+from openspeech.tokenizer import EnglishPhonemizer
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--alignments", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--espeak-library")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    build_cache(args.dataset, args.alignments, args.output, load_config(args.config),
+                EnglishPhonemizer(args.espeak_library))
+
+
+if __name__ == "__main__":
+    main()

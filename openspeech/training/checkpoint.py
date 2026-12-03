@@ -1,0 +1,34 @@
+"""Atomic epoch checkpoints and provenance checks."""
+
+import os
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+import torch
+
+from openspeech.audio.features import FEATURE_FRONTEND
+from openspeech.config import PROJECT_METADATA
+from openspeech.tokenizer import FRONTEND
+
+CHECKPOINT_METADATA = {**PROJECT_METADATA, "feature_frontend": FEATURE_FRONTEND,
+                       "text_frontend": FRONTEND}
+
+
+def save_checkpoint(path: Path, state: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=path.parent, suffix=".tmp", delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        torch.save({**state, **CHECKPOINT_METADATA}, temporary)
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def load_checkpoint(path: Path) -> dict:
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if any(state.get(key) != value for key, value in CHECKPOINT_METADATA.items()):
+        raise ValueError("Not a compatible OpenSpeech checkpoint")
+    if state["epoch"] < 1:
+        raise ValueError("Checkpoint does not contain a completed training epoch")
+    return state
