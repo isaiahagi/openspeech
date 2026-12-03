@@ -9,7 +9,7 @@
     <a href="#roadmap">Roadmap</a>
   </p>
   <p><strong>v0.1.2</strong> · Experimental · Speech-quality research</p>
-  <img src="assets/banner.png" alt="OpenSpeech." width="100%" />
+  <img src="assets/banner.png" alt="openspeech" width="100%" />
 </div>
 
 ---
@@ -274,6 +274,8 @@ openspeech/
 ├── scripts/               # Subset, alignment, preprocessing, training and inference
 ├── tests/                 # CPU and alignment runtime checks
 ├── research/experiments/  # Experiment logs
+├── assets/                # README logo and banner
+├── brand/                 # Logo files (SVG, PNG, favicons)
 ├── checkpoints/           # Local model assets (ignored)
 ├── samples/               # Local WAV output (ignored)
 ├── README.md
@@ -316,6 +318,24 @@ and voicing may differ from the aligned targets seen by the decoder during
 training. There is no long-text segmentation or fallback vocoder.
 
 </details>
+
+## Brand
+
+The logo is a block speech bubble with a sound wave, with the name set in
+[Bruno Ace](https://fonts.google.com/specimen/Bruno+Ace) (SIL Open Font
+License). Files are in [`brand/`](brand/):
+
+| Use | File |
+| --- | --- |
+| Icon | [`mark-dark.svg`](brand/mark-dark.svg) |
+| Icon and name | [`lockup-dark.svg`](brand/lockup-dark.svg) |
+| Name only | [`wordmark-dark.svg`](brand/wordmark-dark.svg) |
+| Favicon | [`favicon.ico`](brand/favicon.ico), [`favicon.svg`](brand/favicon.svg) |
+| Social preview (1280×640) | [`social-preview.png`](brand/social-preview.png) |
+
+The icon, lockup and wordmark also come in `light`, `transparent-white` and
+`transparent-black` versions, each as SVG and PNG. The font is outlined in
+the SVG files, so it does not need to be installed.
 
 ## License
 
