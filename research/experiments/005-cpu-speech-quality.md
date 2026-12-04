@@ -47,6 +47,24 @@ time-local residual mel post-filter with held-out validation before
 considering waveform-model retraining. The sealed final prompts are not
 used for fitting, ablation, or checkpoint selection.
 
+### First results
+
+Text-only Whisper base.en evaluation on 36 development prompts and 351
+normalized reference words:
+
+| Acoustic checkpoint / waveform path | Word edits | WER | CER |
+| --- | ---: | ---: | ---: |
+| 6,000 / V1 (selected) | 8 | 2.3% | 1.1% |
+| 8,000 / V1 | 15 | 4.3% | 1.7% |
+| 6,000 / V3 | 16 | 4.6% | 1.7% |
+| 6,000 / V3 with affine correction | 17 | 4.8% | 1.7% |
+
+The affine correction did not improve V3 at the tested strength. Its
+single-thread RTF was 0.185 versus 0.180 for unadapted V3; these runs were
+made with the trainer active and are not idle-host speed measurements.
+The 8,000 checkpoint also did not improve text-only WER despite lower
+reference-conditioned mel loss. Neither candidate replaces the default.
+
 ## Explicit pace control
 
 `scripts.inference --speaking-rate 0.85` slows predicted speech durations
