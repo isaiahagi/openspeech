@@ -67,6 +67,26 @@ prompt sample, not a result on an independent release set. Use `--v3` with
 the V3 weights and config to test that vocoder on the same mels. V1 is still
 the default; the upstream V2/V3 weights are fetched separately, not bundled.
 
+## Diagnosing where a candidate regresses
+
+```powershell
+python -m scripts.compare_benchmark samples/slump-1.0-22870/kokoro-challenge/word-results.csv --baseline kokoro-af_heart --candidates slump-b6000 slump-b22870 --sets dev --by-category --intelligibility-only
+```
+
+`--by-category` shows prompt counts and word-edit deltas for questions,
+narration, numbers, and other categories present in the prompt manifest.
+Single-prompt categories have no confidence interval; use them to find
+failure examples, not to make broad claims. The complete matched comparison
+still comes first in the JSON.
+
+The scorer saves completed word recognition separately, so a failed or
+skipped phone pass does not require rerunning Whisper. Aggregate RTF is
+total synthesis time divided by total audio time; `p95_rtf` and
+`p95_synthesis_seconds` describe the slower tail. Reported peak RAM is
+the process high-water mark on Windows, Linux and macOS, with the metric
+name recorded for clarity. A `current_rss_fallback` on another platform
+is not a measured peak.
+
 ## Additional size-matched CPU baseline
 
 `benchmarks.synth_pocket` runs Kyutai's 7M English model with its upstream Alba
