@@ -51,7 +51,8 @@ Let the trainer stop before timing competitors or loading both recognizers in
 sequence. On a memory-constrained machine, `score_benchmark <directory>
 --words-only` runs only Whisper and writes separate `word-*.csv` and JSON
 reports. Don't compare timings from that interim run with archived timings
-if their thread counts or machine load differ.
+if their thread counts or machine load differ. Pass `--intelligibility-only`
+to `compare_benchmark` to omit those timings from the paired report.
 
 ```powershell
 python -m scripts.fetch_hifigan --variant v2

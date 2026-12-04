@@ -15,6 +15,8 @@ def main() -> None:
     parser.add_argument("--sets", choices=["showcase", "dev", "final"], nargs="+", default=["showcase", "dev"])
     parser.add_argument("--draws", type=int, choices=range(1, 20001), default=10000, metavar="1..20000")
     parser.add_argument("--seed", type=int, default=1337)
+    parser.add_argument("--intelligibility-only", action="store_true",
+                        help="Omit timing comparisons when renders used different timing conditions")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     systems = defaultdict(list)
@@ -30,7 +32,8 @@ def main() -> None:
         parser.error(f"Baseline has no prompts for: {', '.join(sorted(missing_sets))}")
     try:
         comparisons = {
-            name: paired_deltas(reference, systems[name], draws=args.draws, seed=args.seed)
+            name: paired_deltas(reference, systems[name], draws=args.draws, seed=args.seed,
+                                include_timing=not args.intelligibility_only)
             for name in args.candidates
         }
     except ValueError as error:

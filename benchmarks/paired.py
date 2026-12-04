@@ -6,7 +6,8 @@ METRICS = {"wer": ("word_edits", "word_count"), "cer": ("char_edits", "char_coun
            "per": ("phone_edits", "phone_count")}
 
 
-def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, seed: int) -> dict:
+def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, seed: int,
+                  include_timing: bool = True) -> dict:
     if not reference or not candidate or draws < 1:
         raise ValueError("Provide nonempty systems and a positive number of bootstrap draws")
     validate_prompt_ids(reference)
@@ -47,7 +48,7 @@ def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, s
             "baseline_edits": int(before.sum()),
             "candidate_edits": int(after.sum()),
         }
-    if all("synthesis_seconds" in row and "seconds" in row for row in reference + matched):
+    if include_timing and all("synthesis_seconds" in row and "seconds" in row for row in reference + matched):
         def aggregate_rtf(rows: list[dict]) -> float:
             audio = np.array([float(row["seconds"]) for row in rows])
             compute = np.array([float(row["synthesis_seconds"]) for row in rows])
