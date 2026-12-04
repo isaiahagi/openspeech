@@ -6,17 +6,17 @@ loader and produces bit-identical mels; the script verifies this before finishin
 """
 
 import argparse
-import hashlib
 from pathlib import Path
 
 import torch
 
+from benchmarks.common import sha256_file
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import Vocabulary
 from openspeech.training.checkpoint import load_checkpoint
 
-DROP = ("optimizer", "rng")
+DROP = ("optimizer", "scheduler", "rng", "cpu_rng", "cuda_rng", "training_ids", "history")
 
 
 def build(state: dict) -> OpenSpeech:
@@ -26,6 +26,15 @@ def build(state: dict) -> OpenSpeech:
     return model.eval()
 
 
+def inference_state(state: dict, source: Path) -> dict:
+    slim = {key: value for key, value in state.items() if key not in (*DROP, "initialized_from")}
+    if origin := state.get("initialized_from"):
+        slim["initialized_from"] = {key: value for key, value in origin.items() if key != "checkpoint"}
+    slim["inference_only"] = True
+    slim["exported_from"] = {"sha256": sha256_file(source), "dropped": [key for key in DROP if key in state]}
+    return slim
+
+
 @torch.inference_mode()
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -33,10 +42,7 @@ def main() -> None:
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     state = load_checkpoint(args.checkpoint)
-    slim = {key: value for key, value in state.items() if key not in DROP}
-    slim["exported_from"] = {"path": args.checkpoint.as_posix(),
-                             "sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
-                             "dropped": list(DROP)}
+    slim = inference_state(state, args.checkpoint)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     torch.save(slim, args.output)
 

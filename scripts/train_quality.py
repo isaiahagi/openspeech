@@ -72,6 +72,8 @@ def train(args: argparse.Namespace) -> None:
     deadline = started + args.max_seconds
     if args.resume:
         state = load_checkpoint(args.resume)
+        if state.get("inference_only"):
+            raise ValueError("Resume needs the original training checkpoint, not an inference export")
         if state.get("kind") != "quality" or any(state.get(k) != v for k, v in provenance.items()):
             raise ValueError("Resume requires the original cache, clip list, vocabulary and training configuration")
         model.load_state_dict(state["model"])

@@ -47,6 +47,8 @@ def evaluate(args: argparse.Namespace) -> None:
                     DataConfig(**raw["data"]), TrainingConfig(**raw["training"]))
     manifest, fingerprint = load_manifest(args.cache, config)
     expected = state.get("cache_manifest_sha256")
+    if state.get("inference_only") and fingerprint != expected:
+        raise ValueError("Cross-cache evaluation needs the original training checkpoint and training IDs")
     if expected and fingerprint != expected and not args.cross_cache:
         raise ValueError("Evaluation cache does not match checkpoint provenance (see --cross-cache)")
     if state["vocabulary"] != manifest["vocabulary"]:
