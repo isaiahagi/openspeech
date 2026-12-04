@@ -18,7 +18,7 @@ Then open <http://127.0.0.1:7860>. The model loads on the first generation.
 V1 remains the default. To try the experimental V2 locally:
 
 ```powershell
-python -m scripts.fetch_hifigan_v2
+python -m scripts.fetch_hifigan --variant v2
 python -m playground.server --vocoder checkpoints/hifigan/generator_v2 --vocoder-config checkpoints/hifigan/config_v2.json
 ```
 
