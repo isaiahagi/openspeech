@@ -14,9 +14,10 @@ import torch
 from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, sha256_file
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
-from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
+from openspeech.tokenizer import EnglishPhonemizer, SILENCE, Vocabulary
 from openspeech.tokenizer.fallback import PHONE_FALLBACK
 from openspeech.tokenizer.normalize import TEXT_NORMALIZER
+from openspeech.tokenizer.narration_pause import PAUSE_MS, POLICY, narration_pause_ids
 from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
@@ -36,7 +37,9 @@ def main() -> None:
     parser.add_argument("--vocoder", type=Path, default=Path("checkpoints/hifigan/generator_v1"))
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
-    parser.add_argument("--punctuation-pauses", action="store_true")
+    pauses = parser.add_mutually_exclusive_group()
+    pauses.add_argument("--punctuation-pauses", action="store_true")
+    pauses.add_argument("--capped-narration-pause", action="store_true")
     corrections = parser.add_mutually_exclusive_group()
     corrections.add_argument("--mel-adapter", type=Path)
     corrections.add_argument("--mel-postfilter", type=Path)
@@ -60,6 +63,8 @@ def main() -> None:
     postfilter = (MelPostfilter.load(args.mel_postfilter, audio.n_mels, checkpoint_hash)
                   if args.mel_postfilter else None)
     phonemize = EnglishPhonemizer(expand=True)
+    silence_id = vocabulary.ids[SILENCE]
+    cap = min(config.max_phone_frames, max(1, PAUSE_MS * audio.sample_rate // (1000 * audio.hop_length)))
     load_seconds = perf_counter() - started
     acoustic = sum(p.numel() for p in model.parameters())
     # Count the state dict: under inference_mode, weight-norm removal leaves weights as plain tensors.
@@ -67,12 +72,17 @@ def main() -> None:
     postfilter_params = sum(t.numel() for t in postfilter.parameters()) if postfilter else 0
     total_params = acoustic + vocoder_params + postfilter_params
 
-    def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float]]:
+    def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float], int | None]:
         start = perf_counter()
-        ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes,
-                            punctuation_pauses=args.punctuation_pauses)
+        ids = narration_pause_ids(text, phonemize, vocabulary, config.max_phonemes) if args.capped_narration_pause else None
+        inserted = ids is not None
+        if ids is None:
+            ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes,
+                                punctuation_pauses=args.punctuation_pauses)
         frontend_end = perf_counter()
-        mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
+        output = model(torch.tensor([ids]), torch.tensor([len(ids)]), pause_limit=(silence_id, cap) if inserted else None)
+        mel = output["mel"][0]
+        pause_frames = int(output["durations"][0, ids.index(silence_id, 1)]) if inserted else None
         acoustic_end = perf_counter()
         if adapter is not None:
             mel = adapter(mel)
@@ -81,7 +91,7 @@ def main() -> None:
         adapter_end = perf_counter()
         wave = vocoder.synthesize(mel)
         return wave, {"frontend": frontend_end - start, "acoustic": acoustic_end - frontend_end,
-                      "mel_adapter": adapter_end - acoustic_end, "vocoder": perf_counter() - adapter_end}
+                      "mel_adapter": adapter_end - acoustic_end, "vocoder": perf_counter() - adapter_end}, pause_frames
 
     synthesize("Warm up the kernels before timing.")  # Identical untimed warm-up for every system.
     recorder = SynthesisRecorder(args.output, args.system, {
@@ -95,7 +105,8 @@ def main() -> None:
         "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
         "phone_fallback": PHONE_FALLBACK,
-        "pause_policy": PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only",
+        "pause_policy": (POLICY if args.capped_narration_pause else
+                         PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only"),
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
         "total_parameters": total_params,
         "deployable_fp32_weights_mib": total_params * 4 / 1024**2,
@@ -105,11 +116,15 @@ def main() -> None:
         "runtime_versions": {"torch": torch.__version__},
         "native_sample_rate": audio.sample_rate, "conditioning": "text only",
     })
+    applied_pauses = {}
     for prompt in load_prompts(args.prompts, args.sets):
         start = perf_counter()
-        wave, stages = synthesize(prompt["text"])
+        wave, stages, pause_frames = synthesize(prompt["text"])
         recorder.add(prompt, wave.numpy(), audio.sample_rate, perf_counter() - start, stage_seconds=stages)
-    summary = recorder.finish(load_seconds)
+        if pause_frames is not None:
+            applied_pauses[prompt["id"]] = pause_frames
+    summary = recorder.finish(load_seconds, {"pause_cap_frames": cap, "applied_pause_frames": applied_pauses}
+                              if args.capped_narration_pause else None)
     print(f"{args.system}: {summary['prompts']} prompts, aggregate RTF {summary['aggregate_rtf']:.3f}, "
           f"peak RAM {summary['peak_process_ram_mib']:.0f} MiB")
 
