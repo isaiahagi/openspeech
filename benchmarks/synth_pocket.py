@@ -37,7 +37,7 @@ def main() -> None:
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
     started = perf_counter()
-    with torch.inference_mode():
+    with torch.no_grad():
         model = TTSModel.load_model(language=LANGUAGE).eval()
         if model.has_voice_cloning:
             parser.error("Use a fresh competitor cache with the public no-cloning weight bundle")
