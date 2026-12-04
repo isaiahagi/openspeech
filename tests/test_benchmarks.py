@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
+from benchmarks.common import SynthesisRecorder, process_ram_mib, safe_label, validate_prompt_ids
 from benchmarks.paired import METRICS, bootstrap_interval, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 from scripts import compare_benchmark, score_benchmark
@@ -29,6 +29,17 @@ class BenchmarkLabelTests(unittest.TestCase):
 
 
 class RecorderTests(unittest.TestCase):
+    def test_memory_reports_platform_high_water_units(self):
+        windows = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=0, peak_wset=64 * 1024**2))
+        other = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=32 * 1024**2))
+        self.assertEqual(process_ram_mib(windows), (64, "windows_peak_working_set"))
+        for platform, peak in (("linux", 64 * 1024), ("darwin", 64 * 1024**2)):
+            usage = SimpleNamespace(RUSAGE_SELF=0, getrusage=lambda _: SimpleNamespace(ru_maxrss=peak))
+            with patch("benchmarks.common.sys.platform", platform), patch("benchmarks.common.resource", usage):
+                self.assertEqual(process_ram_mib(other), (64, "process_peak_rss"))
+        with patch("benchmarks.common.resource", None):
+            self.assertEqual(process_ram_mib(other), (32, "current_rss_fallback"))
+
     def test_raw_wave_preserves_overshoot(self):
         prompt = {"id": "dev-01", "text": "Sample", "set": "dev", "category": "short"}
         with TemporaryDirectory() as work:

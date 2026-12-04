@@ -151,7 +151,7 @@ def main() -> None:
                 "seconds_per_word": total("seconds") / total("word_count"),
             }
         for key in ("family", "total_parameters", "acoustic_parameters", "deployable_fp32_weights_mib",
-                    "peak_process_ram_mib", "native_sample_rate", "threads", "load_seconds"):
+                    "peak_process_ram_mib", "process_ram_metric", "native_sample_rate", "threads", "load_seconds"):
             result[key] = summary.get(key)
         table.append(result)
         for item in summary["items"]:

@@ -10,6 +10,7 @@ Every synthesizer writes the same layout so one scorer can compare systems:
 import hashlib
 import json
 import platform
+import sys
 import time
 from pathlib import Path, PureWindowsPath
 
@@ -17,8 +18,25 @@ import numpy as np
 import psutil
 import soundfile as sf
 
+try:
+    import resource
+except ImportError:
+    resource = None
+
 LISTENING_RMS_DBFS = -20.0
 PEAK_CEILING = 0.89  # about -1 dBFS
+
+
+def process_ram_mib(process: psutil.Process) -> tuple[float, str]:
+    memory = process.memory_info()
+    if hasattr(memory, "peak_wset"):
+        return memory.peak_wset / 1024**2, "windows_peak_working_set"
+    if resource is not None and sys.platform in {"linux", "darwin"}:
+        high_water = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        if high_water > 0:
+            units = 1024**2 if sys.platform == "darwin" else 1024
+            return high_water / units, "process_peak_rss"
+    return memory.rss / 1024**2, "current_rss_fallback"
 
 
 def load_prompts(path: Path, sets: list[str]) -> list[dict]:
@@ -125,7 +143,7 @@ class SynthesisRecorder:
             self.items[-1]["stage_seconds"] = stage_seconds
 
     def finish(self, load_seconds: float, extra: dict | None = None) -> dict:
-        memory = self.process.memory_info()
+        peak_mib, memory_metric = process_ram_mib(self.process)
         audio = sum(item["seconds"] for item in self.items)
         compute = sum(item["synthesis_seconds"] for item in self.items)
         stages: dict[str, float] = {}
@@ -138,7 +156,8 @@ class SynthesisRecorder:
             "aggregate_rtf": compute / audio if audio else None,
             "median_rtf": float(np.median([item["rtf"] for item in self.items])),
             "load_seconds": load_seconds,
-            "peak_process_ram_mib": getattr(memory, "peak_wset", memory.rss) / 1024**2,
+            "peak_process_ram_mib": peak_mib,
+            "process_ram_metric": memory_metric,
             "host": {"cpu": platform.processor(), "logical_cpus": psutil.cpu_count(),
                      "physical_cpus": psutil.cpu_count(logical=False), "os": platform.platform(),
                      "python": platform.python_version()},
