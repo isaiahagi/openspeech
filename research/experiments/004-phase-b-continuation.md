@@ -56,13 +56,31 @@ not timing conditions.
 | OpenSpeech 7,000 / V2 | 12 | 3.4% | 1.5% |
 | Piper LJSpeech medium | 14 | 4.0% | 1.3% |
 | OpenSpeech 7,000 / V1 | 16 | 4.6% | 1.5% |
+| OpenSpeech 6,000 / V2 | 18 | 5.1% | 2.2% |
 
 For update 7,000 / V2 vs Piper, the WER difference was −0.57 percentage
 points (prompt-paired 95% bootstrap interval −2.56 to +1.32 points).
 Against Kokoro it was +0.85 points (−2.16 to +3.55). The V2 point estimate
 beat Piper's WER but not its CER, and both WER intervals include zero.
-The next control pairs V2 with the selected 6,000-update checkpoint to
-separate the vocoder change from the acoustic checkpoint change.
+On the selected 6,000-update checkpoint alone, V2 was 2.85 percentage points
+worse than V1 for WER (paired interval +0.26 to +5.62); CER also regressed.
+V2 therefore stays a speed experiment, not a replacement for V1.
+
+## Learned punctuation pause control
+
+`--punctuation-pauses` inserts `<sil>` at internal comma, colon, semicolon,
+and question/exclamation breaks. The concatenated clause phones must exactly
+match the original full-context phone sequence, or synthesis keeps the base
+sequence. The acoustic model predicts how long each silence lasts; no fixed
+waveform gaps or reference durations are supplied. The control is off by
+default and is rendered with V1 at the selected update for its first test.
+
+`python -m scripts.audit_dev_pauses --output samples/phase-b-dev-pause-audit.json`
+verified the rule against 273 aligned dev recordings. It found 258 markers
+in 146 clips. Of those markers, 193 (74.8%) had aligned silence ≥60 ms; the
+median marked nonzero duration was 360 ms. There were also 429 unmarked
+internal silences ≥60 ms. Punctuation is informative but cannot recover all
+pause placement, and alignment is a proxy, not a listening judgment.
 
 ## Decision gates
 
