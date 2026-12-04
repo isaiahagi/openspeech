@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 from benchmarks.common import load_prompts
 from benchmarks.regression import check_word_budget
 from scripts.check_slump_regression import check_report
+from scripts.compare_benchmark import compare_prompts
 
 RULES = Path("configs/slump_regression.json")
 COUNTS = (16, 13, 12, 13, 17, 17, 11, 17, 12, 16, 27, 16)
@@ -71,3 +72,11 @@ class SlumpRegressionTests(unittest.TestCase):
             self.assertTrue(check_report(results, "candidate", self.rules)["passed"])
             with self.assertRaisesRegex(ValueError, "missing="):
                 check_report(results, "different", self.rules)
+
+    def test_prompt_report_exposes_where_equal_totals_hide_a_regression(self):
+        candidate = [row | {"word_edits": row["word_edits"] + (row["id"] == "ab-11") - (row["id"] == "ab-02")}
+                     for row in reversed(self.rows)]
+        report = compare_prompts(self.rows, candidate)
+        self.assertEqual((report[0]["id"], report[0]["word_edit_delta"]), ("ab-11", 1))
+        self.assertEqual((report[-1]["id"], report[-1]["word_edit_delta"]), ("ab-02", -1))
+        self.assertEqual(sum(row["word_edit_delta"] for row in report), 0)
