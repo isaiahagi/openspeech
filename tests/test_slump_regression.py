@@ -1,9 +1,12 @@
+import csv
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from benchmarks.common import load_prompts
 from benchmarks.regression import check_word_budget
+from scripts.check_slump_regression import check_report
 
 RULES = Path("configs/slump_regression.json")
 COUNTS = (16, 13, 12, 13, 17, 17, 11, 17, 12, 16, 27, 16)
@@ -52,3 +55,19 @@ class SlumpRegressionTests(unittest.TestCase):
         self.rows[1]["word_count"] += 1
         with self.assertRaisesRegex(ValueError, "ab-02: normalized"):
             check_word_budget(self.rows, self.prompts, self.rules)
+
+    def test_report_requires_the_pinned_scorer_and_selected_system(self):
+        with TemporaryDirectory() as work:
+            results = Path(work) / "word-results.csv"
+            with results.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.DictWriter(stream, [*self.rows[0], "system"])
+                writer.writeheader()
+                writer.writerows(row | {"system": "candidate"} for row in self.rows)
+            summary = results.with_suffix(".json")
+            summary.write_text(json.dumps({"scoring_protocol": {"version": 1, "words": "other"}}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "protocol"):
+                check_report(results, "candidate", self.rules)
+            summary.write_text(json.dumps({"scoring_protocol": self.rules["word_protocol"]}), encoding="utf-8")
+            self.assertTrue(check_report(results, "candidate", self.rules)["passed"])
+            with self.assertRaisesRegex(ValueError, "missing="):
+                check_report(results, "different", self.rules)
