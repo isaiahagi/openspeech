@@ -7,6 +7,20 @@ from pathlib import Path
 from benchmarks.paired import paired_deltas
 
 
+def compare_categories(reference: list[dict], candidate: list[dict], *, draws: int, seed: int) -> dict:
+    categories = sorted({row["category"] for row in reference})
+    result = {}
+    for category in categories:
+        baseline = [row for row in reference if row["category"] == category]
+        chosen = [row for row in candidate if row["category"] == category]
+        metrics = paired_deltas(baseline, chosen, draws=draws, seed=seed, include_timing=False)
+        if len(baseline) == 1:
+            for values in metrics.values():
+                values["interval_95"] = None
+        result[category] = {"prompts": len(baseline), "metrics": metrics}
+    return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Compare benchmark systems on matched prompts.")
     parser.add_argument("results", type=Path, help="results.csv from one score_benchmark run")
@@ -17,6 +31,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=1337)
     parser.add_argument("--intelligibility-only", action="store_true",
                         help="Omit timing comparisons when renders used different timing conditions")
+    parser.add_argument("--by-category", action="store_true", help="Also report paired recognition metrics by category")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     systems = defaultdict(list)
@@ -36,10 +51,16 @@ def main() -> None:
                                 include_timing=not args.intelligibility_only)
             for name in args.candidates
         }
+        categories = ({
+            name: compare_categories(reference, systems[name], draws=args.draws, seed=args.seed)
+            for name in args.candidates
+        } if args.by_category else None)
     except ValueError as error:
         parser.error(str(error))
     report = {"baseline": args.baseline, "sets": args.sets, "prompts": len(reference),
               "draws": args.draws, "seed": args.seed, "comparisons": comparisons}
+    if categories is not None:
+        report["categories"] = categories
     output = json.dumps(report, indent=2) + "\n"
     if args.output:
         args.output.write_text(output, encoding="utf-8")

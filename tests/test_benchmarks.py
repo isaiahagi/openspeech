@@ -13,7 +13,7 @@ import soundfile as sf
 from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
 from benchmarks.paired import METRICS, bootstrap_interval, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
-from scripts import score_benchmark
+from scripts import compare_benchmark, score_benchmark
 
 
 class BenchmarkLabelTests(unittest.TestCase):
@@ -126,6 +126,15 @@ class ScoreCacheTests(unittest.TestCase):
 
 
 class PairedTests(unittest.TestCase):
+    def test_category_comparison_keeps_single_prompt_uncertainty_unknown(self):
+        row = {"id": "one", "text": "one", "set": "dev", "category": "numbers",
+               "word_edits": 0, "word_count": 1, "char_edits": 0, "char_count": 3}
+        category = compare_benchmark.compare_categories(
+            [row], [row | {"word_edits": 1}], draws=20, seed=1337)["numbers"]
+        self.assertEqual(category["prompts"], 1)
+        self.assertEqual(category["metrics"]["wer"]["delta"], 1)
+        self.assertIsNone(category["metrics"]["wer"]["interval_95"])
+
     def test_bootstrap_batches_match_single_matrix_including_zero_word_rows(self):
         counts = np.array([2, 5, 0, 0, 7, 1])
         changes = np.array([1, -2, 0, 0, 2, 0])
