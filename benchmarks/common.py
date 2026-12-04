@@ -25,6 +25,7 @@ except ImportError:
 
 LISTENING_RMS_DBFS = -20.0
 PEAK_CEILING = 0.89  # about -1 dBFS
+PROMPT_SETS = {"showcase", "dev", "final"}
 
 
 def process_ram_mib(process: psutil.Process) -> tuple[float, str]:
@@ -40,11 +41,19 @@ def process_ram_mib(process: psutil.Process) -> tuple[float, str]:
 
 
 def load_prompts(path: Path, sets: list[str]) -> list[dict]:
-    prompts = json.loads(Path(path).read_text(encoding="utf-8"))["prompts"]
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    prompts = payload.get("prompts") if isinstance(payload, dict) else None
+    if not isinstance(prompts, list) or not prompts:
+        raise ValueError(f"{path} must contain a nonempty prompts array")
+    for index, prompt in enumerate(prompts, start=1):
+        if (not isinstance(prompt, dict) or any(not isinstance(prompt.get(key), str) or not prompt[key].strip()
+                                                for key in ("id", "text", "category", "set"))
+                or prompt["set"] not in PROMPT_SETS):
+            raise ValueError(f"{path}: invalid prompt at position {index}")
+    validate_prompt_ids(prompts)
     chosen = [p for p in prompts if p["set"] in sets]
     if not chosen:
         raise ValueError(f"No prompts in sets {sets}")
-    validate_prompt_ids(chosen)
     return chosen
 
 

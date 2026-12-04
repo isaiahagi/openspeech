@@ -1,4 +1,5 @@
 import csv
+import json
 import unittest
 from contextlib import redirect_stdout
 from io import StringIO
@@ -10,13 +11,24 @@ from unittest.mock import patch
 import numpy as np
 import soundfile as sf
 
-from benchmarks.common import SynthesisRecorder, process_ram_mib, safe_label, validate_prompt_ids
+from benchmarks.common import SynthesisRecorder, load_prompts, process_ram_mib, safe_label, validate_prompt_ids
 from benchmarks.paired import METRICS, bootstrap_interval, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 from scripts import compare_benchmark, score_benchmark
 
 
 class BenchmarkLabelTests(unittest.TestCase):
+    def test_validate_prompt_file_even_when_duplicates_are_in_distinct_splits(self):
+        prompt = {"id": "same", "set": "dev", "text": "Test input.", "category": "short"}
+        with TemporaryDirectory() as work:
+            path = Path(work) / "prompts.json"
+            path.write_text(json.dumps({"prompts": [prompt, prompt | {"set": "final"}]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Duplicate prompt"):
+                load_prompts(path, ["dev"])
+            path.write_text(json.dumps({"prompts": [prompt | {"text": "  "}]}), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "invalid prompt"):
+                load_prompts(path, ["dev"])
+
     def test_label_stays_inside_benchmark(self):
         self.assertEqual(safe_label("openspeech-b6.000"), "openspeech-b6.000")
         for label in ("", "..", "../outside", "one/two", "one\\two", "C:audio", "x.", "NUL.wav"):
