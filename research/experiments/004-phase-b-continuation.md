@@ -97,6 +97,16 @@ lost the last five words of a prompt. This run is not enough to pin down
 the source or the repeatability of that difference. Avoid treating the
 9.1% Piper figure as a stable ranking without rerunning it.
 
+### Recognizer baseline on original dev recordings
+
+Whisper tiny.en made 255 word edits over 4,430 reference words (**5.76%
+WER**) on the original audio from the 273 held-out LJSpeech clips. On
+the same recordings' transcripts, OpenSpeech 6,000's text-only synthesis
+scored 9.14% with this recognizer in experiment 003. The gap is informative,
+but the original-audio result is not a mathematical floor or a correction
+to subtract from synthetic WER. This also is not directly comparable to
+the short-prompt benchmark's Whisper base.en scores.
+
 ## Learned punctuation pause control
 
 `--punctuation-pauses` inserts `<sil>` at internal comma, colon, semicolon,
