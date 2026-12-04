@@ -11,7 +11,7 @@ import numpy as np
 import soundfile as sf
 
 from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
-from benchmarks.paired import METRICS, paired_deltas
+from benchmarks.paired import METRICS, bootstrap_interval, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 from scripts import score_benchmark
 
@@ -126,6 +126,13 @@ class ScoreCacheTests(unittest.TestCase):
 
 
 class PairedTests(unittest.TestCase):
+    def test_bootstrap_batches_match_single_matrix_including_zero_word_rows(self):
+        counts = np.array([2, 5, 0, 0, 7, 1])
+        changes = np.array([1, -2, 0, 0, 2, 0])
+        expected = bootstrap_interval(changes, counts, draws=1003, seed=27)
+        with patch("benchmarks.paired.MAX_DRAW_CELLS", 13):
+            self.assertEqual(bootstrap_interval(changes, counts, draws=1003, seed=27), expected)
+
     def test_paired_effect_and_prompt_identity(self):
         def row(key, edits, count):
             fields = {name: value for error_key, count_key in METRICS.values()

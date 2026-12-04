@@ -4,6 +4,24 @@ from benchmarks.common import validate_prompt_ids
 
 METRICS = {"wer": ("word_edits", "word_count"), "cer": ("char_edits", "char_count"),
            "per": ("phone_edits", "phone_count")}
+MAX_DRAW_CELLS = 500_000
+
+
+def bootstrap_interval(delta: np.ndarray, sizes: np.ndarray, draws: int, seed: int) -> list[float]:
+    rng = np.random.default_rng(seed)
+    batch_size = max(1, MAX_DRAW_CELLS // len(sizes))
+    estimates = np.empty(draws, dtype=np.float64)
+    used = 0
+    for offset in range(0, draws, batch_size):
+        indices = rng.integers(0, len(sizes), size=(min(batch_size, draws - offset), len(sizes)))
+        counts = sizes[indices].sum(axis=1)
+        valid = counts > 0
+        values = delta[indices].sum(axis=1)[valid] / counts[valid]
+        estimates[used:used + len(values)] = values
+        used += len(values)
+    if not used:
+        raise ValueError("No bootstrap draws contain a nonzero denominator")
+    return np.quantile(estimates[:used], [0.025, 0.975]).tolist()
 
 
 def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, seed: int,
@@ -20,8 +38,6 @@ def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, s
     for a, b in zip(reference, matched):
         if any(a[key] != b[key] for key in ("text", "set", "category")):
             raise ValueError(f"Prompt metadata differs for {a['id']}")
-    rng = np.random.default_rng(seed)
-    samples = rng.integers(0, len(reference), size=(draws, len(reference)))
     result = {}
     for metric, (errors, count) in METRICS.items():
         if metric == "per" and all(row.get(count) in (None, "") for row in reference + matched):
@@ -33,17 +49,12 @@ def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, s
         after = np.array([int(row[errors]) for row in matched])
         if np.any(before < 0) or np.any(after < 0):
             raise ValueError(f"Negative {errors}")
-        denominators = sizes[samples].sum(axis=1)
-        valid = denominators > 0
-        if not valid.any():
-            raise ValueError(f"No bootstrap draws contain a nonzero {count} denominator")
         delta = after - before
-        estimates = delta[samples].sum(axis=1)[valid] / denominators[valid]
         result[metric] = {
             "baseline": float(before.sum() / sizes.sum()),
             "candidate": float(after.sum() / sizes.sum()),
             "delta": float(delta.sum() / sizes.sum()),
-            "interval_95": np.quantile(estimates, [0.025, 0.975]).tolist(),
+            "interval_95": bootstrap_interval(delta, sizes, draws, seed),
             "count": int(sizes.sum()),
             "baseline_edits": int(before.sum()),
             "candidate_edits": int(after.sum()),
