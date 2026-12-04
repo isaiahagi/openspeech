@@ -60,3 +60,20 @@ compares decoded audio and reports raw file hashes separately.
 The existing challenge already informed the diagnosis. Its improvement
 is a regression result, not an independent Kokoro match or a preference
 win. The fresh narration gain was one word; capped pauses stay opt-in.
+
+## Independent replication
+
+A second suite, `configs/capped_pause_replication.json`, adds 10 narration
+prompts and six questions, including four questions long enough to qualify
+for a pause if the question guard failed. All 16 prompts had no exact or
+six-word overlap with LJSpeech or with the 84 prompts already used in
+evaluation, the Kokoro challenge, and the first narration probe.
+
+On Slump 6,000 with four threads, the runner verified exact decoded audio
+for all six questions before scoring. It applied one capped pause to all
+ten narration prompts, and every applied duration was exactly 12 frames.
+Whisper base.en made **14 edits on the default arm and 8 on the capped arm**
+over 322 words (4.35% vs 2.48%). The paired WER interval was −3.60 to
+−0.32 percentage points, so the gain is stronger than the first eight-prompt
+probe. This is still an automated development result, not a human preference
+or an official Arena score, and the policy remains opt-in.
