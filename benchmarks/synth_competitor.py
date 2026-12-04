@@ -25,15 +25,16 @@ KOKORO_REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 def piper_system(quality: str, threads: int):
     import onnxruntime
     from piper import PiperVoice
+    from piper.config import PiperConfig
 
     model = ROOT / "piper" / f"en_US-ljspeech-{quality}.onnx"
     config = model.with_suffix(".onnx.json")
-    voice = PiperVoice.load(model, config)
+    voice_config = PiperConfig.from_dict(json.loads(config.read_text(encoding="utf-8")))
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
-    voice.session = onnxruntime.InferenceSession(str(model), sess_options=options,
-                                                 providers=["CPUExecutionProvider"])
+    session = onnxruntime.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+    voice = PiperVoice(session=session, config=voice_config)
     rate = voice.config.sample_rate
 
     def synthesize(text: str) -> np.ndarray:
