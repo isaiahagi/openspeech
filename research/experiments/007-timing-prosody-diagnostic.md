@@ -3,7 +3,19 @@
 The last scheduled Phase B CPU session ended at update 17,087, adding
 5,769 updates in 7,101 seconds without memory-pressure events or clipped
 updates. Update 17,000 had the lowest aligned dev mel MAE in that session
-(0.603). The late checkpoints' text-only benchmark is a separate run.
+(0.603). Neither late checkpoint improved text-only word error on the
+36-prompt development benchmark (Whisper base.en, 351 reference words):
+
+| System | Word edits | WER |
+| --- | ---: | ---: |
+| OpenSpeech 6,000 / V1 (selected) | 8 | 2.3% |
+| Kokoro af_heart | 9 | 2.6% |
+| OpenSpeech 17,087 / V1 | 9 | 2.6% |
+| OpenSpeech 17,000 / V1 | 12 | 3.4% |
+
+The one-edit difference between 6,000 and 17,087 does not establish
+that one sounds better. The late checkpoints were not tested on the
+12-prompt Kokoro challenge. The default is unchanged.
 
 ## Method
 
