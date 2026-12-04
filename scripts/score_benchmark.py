@@ -42,6 +42,8 @@ def edits(reference: list, hypothesis: list) -> int:
 
 def load_16k(path: Path) -> np.ndarray:
     wave, rate = sf.read(path, dtype="float32")
+    if wave.ndim != 1 or not wave.size or not np.isfinite(wave).all() or rate <= 0:
+        raise ValueError(f"Expected nonempty, finite mono audio: {path}")
     return librosa.resample(wave, orig_sr=rate, target_sr=SAMPLE_RATE) if rate != SAMPLE_RATE else wave
 
 
@@ -50,7 +52,10 @@ def main() -> None:
     parser.add_argument("benchmark", type=Path, help="Directory holding <system>/synthesis.json folders")
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--word-model-cache", type=Path, default=Path("cache/whisper"))
+    parser.add_argument("--phone-model-cache", type=Path, default=Path("cache/ctc"))
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error("--threads must be positive")
     torch.set_num_threads(args.threads)
     systems = {path.parent.name: json.loads(path.read_text(encoding="utf-8"))
                for path in sorted(args.benchmark.glob("*/synthesis.json"))}
@@ -59,6 +64,8 @@ def main() -> None:
 
     pending, fingerprints = {}, {}
     for name, summary in systems.items():
+        if not summary["items"]:
+            parser.error(f"{name} has no synthesized prompts")
         validate_prompt_ids(summary["items"])
         cache = args.benchmark / name / "scores.json"
         cached = load_scores(cache, PROTOCOL)
@@ -89,7 +96,7 @@ def main() -> None:
     gc.collect()
 
     phonemize = EnglishPhonemizer(expand=True) if pending else None
-    aligner = CTCAligner(Path("cache/ctc")) if pending else None
+    aligner = CTCAligner(args.phone_model_cache) if pending else None
     for name, items in pending.items():
         for item in items:
             expected = [aligner.vocabulary[p] for p in phonemize(item["text"]) if p in aligner.vocabulary]
