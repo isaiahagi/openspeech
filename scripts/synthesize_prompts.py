@@ -68,7 +68,7 @@ def main() -> None:
         "deployable_fp32_weights_mib": (acoustic + vocoder_params) * 4 / 1024**2,
         "files_mib": {"acoustic_checkpoint_with_optimizer": file_megabytes(args.checkpoint),
                       "vocoder": file_megabytes(args.vocoder)},
-        "threads": args.threads, "vocoder_name": "HiFi-GAN V1 (jik876, LJSpeech pretrained)",
+        "threads": args.threads, "vocoder_name": f"HiFi-GAN {vocoder.variant}",
         "native_sample_rate": audio.sample_rate, "conditioning": "text only",
     })
     for prompt in load_prompts(args.prompts, args.sets):

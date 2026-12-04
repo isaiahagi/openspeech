@@ -1,4 +1,4 @@
-"""Inference-only HiFi-GAN with upstream V1 generator checkpoint compatibility."""
+"""Inference-only HiFi-GAN for upstream LJSpeech V1 and V2 generators."""
 
 import json
 from pathlib import Path
@@ -11,14 +11,14 @@ from torch.nn.utils.parametrizations import weight_norm
 
 from openspeech.config import AudioConfig
 
-V1_ARCHITECTURE = {
+GENERATOR_ARCHITECTURE = {
     "resblock": "1",
     "upsample_rates": [8, 8, 2, 2],
     "upsample_kernel_sizes": [16, 16, 4, 4],
-    "upsample_initial_channel": 512,
     "resblock_kernel_sizes": [3, 7, 11],
     "resblock_dilation_sizes": [[1, 3, 5], [1, 3, 5], [1, 3, 5]],
 }
+GENERATOR_VARIANTS = {512: "V1", 128: "V2"}
 MEL_KEYS = {
     "sample_rate": "sampling_rate", "n_fft": "n_fft", "win_length": "win_size",
     "hop_length": "hop_size", "n_mels": "num_mels", "fmin": "fmin", "fmax": "fmax",
@@ -83,11 +83,14 @@ class HiFiGAN:
                       if config.get(MEL_KEYS[key]) != value]
         if mismatches:
             raise ValueError(f"HiFi-GAN mel configuration mismatch: {', '.join(mismatches)}")
-        if config["num_mels"] != 80 or any(config.get(key) != value
-                                          for key, value in V1_ARCHITECTURE.items()):
-            raise ValueError("OpenSpeech 0.1 supports the upstream 80-bin HiFi-GAN V1 architecture")
+        channels = config.get("upsample_initial_channel")
+        if type(channels) is not int or channels not in GENERATOR_VARIANTS or config["num_mels"] != 80 or any(
+            config.get(key) != value for key, value in GENERATOR_ARCHITECTURE.items()
+        ):
+            raise ValueError("Expected the upstream 80-bin HiFi-GAN V1 or V2 architecture")
+        self.variant = GENERATOR_VARIANTS[channels]
         if audio.hop_length != 256:
-            raise ValueError("HiFi-GAN V1 upsamples by 256 samples per mel frame")
+            raise ValueError("HiFi-GAN V1 and V2 upsample by 256 samples per mel frame")
 
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
         if not isinstance(checkpoint, dict) or "generator" not in checkpoint:

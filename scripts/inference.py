@@ -1,4 +1,4 @@
-"""Synthesize WAV audio from trained OpenSpeech and a compatible HiFi-GAN V1."""
+"""Synthesize WAV audio from trained OpenSpeech and a compatible HiFi-GAN V1 or V2."""
 
 import argparse
 from pathlib import Path
