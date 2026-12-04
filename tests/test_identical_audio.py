@@ -3,6 +3,9 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import numpy as np
+import soundfile as sf
+
 from scripts.check_identical_audio import compare_audio
 
 
@@ -15,9 +18,12 @@ class IdenticalAudioTests(unittest.TestCase):
                 raw = root / label / "raw"
                 raw.mkdir(parents=True)
                 (raw.parent / "synthesis.json").write_text(json.dumps({"items": [item]}), encoding="utf-8")
-                (raw / "question.wav").write_bytes(b"original")
-            self.assertTrue(compare_audio(root, "baseline", "candidate", ["question"])["identical"])
-            (root / "candidate/raw/question.wav").write_bytes(b"changed")
+                sf.write(raw / "question.wav", np.full(20, 0.5), 22050,
+                         subtype="FLOAT" if label == "baseline" else "PCM_16")
+            report = compare_audio(root, "baseline", "candidate", ["question"])
+            self.assertTrue(report["identical"])
+            self.assertFalse(report["prompts"]["question"]["file_bytes_identical"])
+            sf.write(root / "candidate/raw/question.wav", np.full(20, 0.25), 22050)
             self.assertFalse(compare_audio(root, "baseline", "candidate", ["question"])["identical"])
             with self.assertRaisesRegex(ValueError, "missing"):
                 compare_audio(root, "baseline", "candidate", ["other"])
