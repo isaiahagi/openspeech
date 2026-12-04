@@ -1,6 +1,10 @@
+import csv
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import numpy as np
 import soundfile as sf
@@ -8,6 +12,7 @@ import soundfile as sf
 from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
 from benchmarks.paired import METRICS, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
+from scripts import score_benchmark
 
 
 class BenchmarkLabelTests(unittest.TestCase):
@@ -52,6 +57,30 @@ class ScoreCacheTests(unittest.TestCase):
             self.assertEqual(load_scores(cache, {"version": 2}), {})
             cache.write_text("{", encoding="utf-8")
             self.assertEqual(load_scores(cache, {"version": 1}), {})
+
+    def test_cached_scoring_writes_reports_without_loading_recognizers(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            recorder = SynthesisRecorder(root, "test", {})
+            prompt = {"id": "dev-01", "text": "Some words", "set": "dev", "category": "short"}
+            recorder.add(prompt, np.full(400, 0.2), 16000, 0.05)
+            recorder.finish(0.1)
+            scores = {"asr_hypothesis": "Some", "word_count": 2, "word_edits": 1, "char_count": 10,
+                      "char_edits": 6, "phone_count": 8, "phone_edits": 3}
+            inputs = score_input(prompt, recorder.root / "raw/dev-01.wav")
+            write_scores(recorder.root / "scores.json", score_benchmark.PROTOCOL,
+                         {"dev-01": {"inputs": inputs, "scores": scores}})
+            with (
+                patch("sys.argv", ["score_benchmark", str(root), "--threads", "1"]),
+                patch.object(score_benchmark, "WordRecognizer", side_effect=AssertionError("loaded ASR")),
+                patch.object(score_benchmark, "CTCAligner", side_effect=AssertionError("loaded CTC")),
+                redirect_stdout(StringIO()),
+            ):
+                score_benchmark.main()
+            with (root / "summary.csv").open(newline="", encoding="utf-8") as stream:
+                summary = next(csv.DictReader(stream))
+                self.assertEqual(float(summary["wer"]), 0.5)
+                self.assertEqual(float(summary["aggregate_rtf"]), 2.0)
 
 
 class PairedTests(unittest.TestCase):
