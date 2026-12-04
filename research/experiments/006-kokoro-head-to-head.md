@@ -57,3 +57,9 @@ At one thread with the trainer active, OpenSpeech used 573 MiB peak RAM
 and RTF 1.223; Kokoro used 1,365 MiB and RTF 1.446. This is a local pilot
 under load, not an idle-machine latency result. The listening kit has
 no human preference score yet.
+
+The 9,000-update V1 checkpoint made **9 edits / 187 words (4.8%)** on the
+same prompts, versus 8 for the selected checkpoint and 3 for Kokoro. The
+9,000 checkpoint's gap to Kokoro was 3.21 percentage points (paired 95%
+interval: 0 to 6.28). This follow-up did not recover the clarity gap. The
+6,000/V1 checkpoint and original blind listening kit remain unchanged.

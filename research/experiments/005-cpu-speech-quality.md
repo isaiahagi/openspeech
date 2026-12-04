@@ -93,7 +93,11 @@ python -m scripts.train_mel_postfilter --checkpoint checkpoints/phase-b/step-060
 The postfilter is opt-in through `--mel-postfilter` and is tested with both
 V1 and V3. A lower aligned mel loss alone is not a reason to promote it.
 The three-epoch pilot improved dev mel MAE from 0.75949 to 0.75557
-(about 0.5%); matched text-only recognition is pending.
+(about 0.5%). On the 36 text-only dev prompts, V1 with the postfilter
+matched the unfiltered V1's 8 word edits (2.3% WER); V3 with the postfilter
+made 19 edits (5.4%) versus 16 (4.6%) unfiltered. This does not support
+promoting either postfiltered path. The next diagnostic separates timing
+and prosody before adding another correction.
 
 ## Explicit pace control
 
