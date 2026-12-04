@@ -1,4 +1,4 @@
-"""Inference-only HiFi-GAN for upstream LJSpeech V1 and V2 generators."""
+"""Inference-only HiFi-GAN for upstream LJSpeech V1, V2 and V3 generators."""
 
 import json
 from pathlib import Path
@@ -18,7 +18,18 @@ GENERATOR_ARCHITECTURE = {
     "resblock_kernel_sizes": [3, 7, 11],
     "resblock_dilation_sizes": [[1, 3, 5], [1, 3, 5], [1, 3, 5]],
 }
-GENERATOR_VARIANTS = {512: "V1", 128: "V2"}
+V3_ARCHITECTURE = {
+    "resblock": "2",
+    "upsample_rates": [8, 8, 4],
+    "upsample_kernel_sizes": [16, 16, 8],
+    "resblock_kernel_sizes": [3, 5, 7],
+    "resblock_dilation_sizes": [[1, 2], [2, 6], [3, 12]],
+}
+GENERATOR_VARIANTS = {
+    512: ("V1", GENERATOR_ARCHITECTURE),
+    128: ("V2", GENERATOR_ARCHITECTURE),
+    256: ("V3", V3_ARCHITECTURE),
+}
 MEL_KEYS = {
     "sample_rate": "sampling_rate", "n_fft": "n_fft", "win_length": "win_size",
     "hop_length": "hop_size", "n_mels": "num_mels", "fmin": "fmin", "fmax": "fmax",
@@ -47,6 +58,21 @@ class ResidualBranch(nn.Module):
         return signal
 
 
+class CompactResidualBranch(nn.Module):
+    def __init__(self, channels: int, kernel: int, dilations: list[int]):
+        super().__init__()
+        self.convs = nn.ModuleList(
+            weight_norm(nn.Conv1d(channels, channels, kernel, padding=(kernel // 2) * dilation,
+                                   dilation=dilation))
+            for dilation in dilations
+        )
+
+    def forward(self, signal: Tensor) -> Tensor:
+        for conv in self.convs:
+            signal = signal + conv(F.leaky_relu(signal, negative_slope=0.1))
+        return signal
+
+
 class HiFiGANGenerator(nn.Module):
     def __init__(self, config: dict):
         super().__init__()
@@ -55,13 +81,14 @@ class HiFiGANGenerator(nn.Module):
         self.ups = nn.ModuleList()
         self.resblocks = nn.ModuleList()
         branch_specs = list(zip(config["resblock_kernel_sizes"], config["resblock_dilation_sizes"]))
+        branch = CompactResidualBranch if config["resblock"] == "2" else ResidualBranch
         self.branches_per_stage = len(branch_specs)
         for rate, kernel in zip(config["upsample_rates"], config["upsample_kernel_sizes"]):
             self.ups.append(weight_norm(nn.ConvTranspose1d(
                 channels, channels // 2, kernel, stride=rate, padding=(kernel - rate) // 2,
             )))
             channels //= 2
-            self.resblocks.extend(ResidualBranch(channels, size, dilations)
+            self.resblocks.extend(branch(channels, size, dilations)
                                   for size, dilations in branch_specs)
         self.conv_post = weight_norm(nn.Conv1d(channels, 1, 7, padding=3))
 
@@ -84,13 +111,12 @@ class HiFiGAN:
         if mismatches:
             raise ValueError(f"HiFi-GAN mel configuration mismatch: {', '.join(mismatches)}")
         channels = config.get("upsample_initial_channel")
-        if type(channels) is not int or channels not in GENERATOR_VARIANTS or config["num_mels"] != 80 or any(
-            config.get(key) != value for key, value in GENERATOR_ARCHITECTURE.items()
-        ):
-            raise ValueError("Expected the upstream 80-bin HiFi-GAN V1 or V2 architecture")
-        self.variant = GENERATOR_VARIANTS[channels]
+        variant, architecture = GENERATOR_VARIANTS.get(channels, ("", {})) if type(channels) is int else ("", {})
+        if not variant or config["num_mels"] != 80 or any(config.get(k) != v for k, v in architecture.items()):
+            raise ValueError("Expected an upstream 80-bin HiFi-GAN V1, V2 or V3 architecture")
+        self.variant = variant
         if audio.hop_length != 256:
-            raise ValueError("HiFi-GAN V1 and V2 upsample by 256 samples per mel frame")
+            raise ValueError("HiFi-GAN upsamples by 256 samples per mel frame")
 
         checkpoint = torch.load(path, map_location="cpu", weights_only=True)
         if not isinstance(checkpoint, dict) or "generator" not in checkpoint:
