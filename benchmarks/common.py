@@ -106,7 +106,8 @@ class SynthesisRecorder:
         self.process = psutil.Process()
         self.started = time.perf_counter()
 
-    def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float) -> None:
+    def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float, *,
+            stage_seconds: dict[str, float] | None = None) -> None:
         prompt_id = safe_label(prompt["id"])
         wave = np.asarray(wave, dtype=np.float32)
         if wave.ndim != 1 or not wave.size or not np.isfinite(wave).all():
@@ -120,11 +121,17 @@ class SynthesisRecorder:
         self.items.append({"id": prompt["id"], "set": prompt["set"], "category": prompt["category"],
                            "text": prompt["text"], "synthesis_seconds": seconds,
                            "rtf": seconds / stats["seconds"], **stats})
+        if stage_seconds is not None:
+            self.items[-1]["stage_seconds"] = stage_seconds
 
     def finish(self, load_seconds: float, extra: dict | None = None) -> dict:
         memory = self.process.memory_info()
         audio = sum(item["seconds"] for item in self.items)
         compute = sum(item["synthesis_seconds"] for item in self.items)
+        stages: dict[str, float] = {}
+        for item in self.items:
+            for name, elapsed in item.get("stage_seconds", {}).items():
+                stages[name] = stages.get(name, 0.0) + elapsed
         summary = {
             "system": self.system, **self.provenance, **(extra or {}),
             "prompts": len(self.items), "audio_seconds": audio, "synthesis_seconds": compute,
@@ -137,6 +144,8 @@ class SynthesisRecorder:
                      "python": platform.python_version()},
             "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S"), "items": self.items,
         }
+        if stages:
+            summary["stage_seconds"] = stages
         (self.root / "synthesis.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         return summary
 

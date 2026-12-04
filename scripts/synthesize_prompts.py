@@ -51,10 +51,15 @@ def main() -> None:
     # Count the state dict: under inference_mode, weight-norm removal leaves weights as plain tensors.
     vocoder_params = sum(t.numel() for t in vocoder.generator.state_dict().values())
 
-    def synthesize(text: str) -> torch.Tensor:
+    def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float]]:
+        start = perf_counter()
         ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes)
+        frontend_end = perf_counter()
         mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
-        return vocoder.synthesize(mel)
+        acoustic_end = perf_counter()
+        wave = vocoder.synthesize(mel)
+        return wave, {"frontend": frontend_end - start, "acoustic": acoustic_end - frontend_end,
+                      "vocoder": perf_counter() - acoustic_end}
 
     synthesize("Warm up the kernels before timing.")  # Identical untimed warm-up for every system.
     recorder = SynthesisRecorder(args.output, args.system, {
@@ -74,8 +79,8 @@ def main() -> None:
     })
     for prompt in load_prompts(args.prompts, args.sets):
         start = perf_counter()
-        wave = synthesize(prompt["text"])
-        recorder.add(prompt, wave.numpy(), audio.sample_rate, perf_counter() - start)
+        wave, stages = synthesize(prompt["text"])
+        recorder.add(prompt, wave.numpy(), audio.sample_rate, perf_counter() - start, stage_seconds=stages)
     summary = recorder.finish(load_seconds)
     print(f"{args.system}: {summary['prompts']} prompts, aggregate RTF {summary['aggregate_rtf']:.3f}, "
           f"peak RAM {summary['peak_process_ram_mib']:.0f} MiB")
