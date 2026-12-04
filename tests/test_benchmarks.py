@@ -4,6 +4,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -41,6 +42,36 @@ class RecorderTests(unittest.TestCase):
 
 
 class ScoreCacheTests(unittest.TestCase):
+    def test_failed_phone_pass_preserves_word_scores_for_retry(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            recorder = SynthesisRecorder(root, "test", {})
+            recorder.add({"id": "one", "text": "one", "set": "dev", "category": "short"},
+                         np.full(400, 0.2), 16000, 0.05)
+            recorder.finish(0.1)
+            words = SimpleNamespace(score=lambda wave, text: ("one", 0, 1), normalize=str.lower)
+            with (
+                patch("sys.argv", ["score_benchmark", str(root), "--threads", "1"]),
+                patch.object(score_benchmark, "WordRecognizer", return_value=words),
+                patch.object(score_benchmark, "EnglishPhonemizer", return_value=lambda text: ["w"]),
+                patch.object(score_benchmark, "CTCAligner", side_effect=RuntimeError("offline")),
+                redirect_stdout(StringIO()),
+                self.assertRaisesRegex(RuntimeError, "offline"),
+            ):
+                score_benchmark.main()
+            self.assertTrue((recorder.root / "word-scores.json").is_file())
+            self.assertFalse((recorder.root / "scores.json").exists())
+            phones = SimpleNamespace(vocabulary={"w": 1}, greedy_phones=lambda _: [1], emissions=lambda wave: wave)
+            with (
+                patch("sys.argv", ["score_benchmark", str(root), "--threads", "1"]),
+                patch.object(score_benchmark, "WordRecognizer", side_effect=AssertionError("loaded ASR again")),
+                patch.object(score_benchmark, "EnglishPhonemizer", return_value=lambda text: ["w"]),
+                patch.object(score_benchmark, "CTCAligner", return_value=phones),
+                redirect_stdout(StringIO()),
+            ):
+                score_benchmark.main()
+            self.assertTrue((recorder.root / "scores.json").is_file())
+
     def test_cache_binds_wave_bytes_text_and_protocol(self):
         with TemporaryDirectory() as work:
             root = Path(work)
