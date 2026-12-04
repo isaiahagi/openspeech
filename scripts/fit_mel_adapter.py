@@ -7,10 +7,7 @@ import torch
 
 from benchmarks.common import sha256_file
 from openspeech.audio.features import FEATURE_FRONTEND
-from openspeech.config import load_config
-from openspeech.data.dataset import CachedSpeech, load_manifest
-from openspeech.models import OpenSpeech
-from openspeech.training.checkpoint import load_checkpoint
+from openspeech.training.adapter_data import aligned_mel_pair, load_adapter_data
 from openspeech.vocoder.mel_adapter import FORMAT, MelMoments, fit_moments
 
 
@@ -28,33 +25,16 @@ def main() -> None:
     if args.clips < 1 or args.threads < 1 or args.output.exists():
         parser.error("Use positive counts and a new output file")
     torch.set_num_threads(args.threads)
-    config = load_config(args.config)
-    manifest, fingerprint = load_manifest(args.cache, config)
-    state = load_checkpoint(args.checkpoint)
-    cfg = config.to_dict()
-    if (state.get("cache_manifest_sha256") != fingerprint or state["vocabulary"] != manifest["vocabulary"]
-            or any(state["config"][key] != cfg[key] for key in ("model", "audio"))
-            or not state.get("training_ids")):
-        parser.error("Use an original training checkpoint matching the cache, configuration and vocabulary")
-    data = CachedSpeech(args.cache, manifest, "train", config)
-    train_ids = set(state["training_ids"])
-    eligible = [i for i, clip in enumerate(data.ids) if clip in train_ids]
+    model, data, _, eligible, fingerprint, updates = load_adapter_data(args.checkpoint, args.cache, args.config)
     if args.clips > len(eligible):
         parser.error("Clip count exceeds the checkpoint's training split")
     chosen = random.Random(args.seed).sample(eligible, args.clips)
-    bins = config.audio.n_mels
-    model = OpenSpeech(config.model, len(state["vocabulary"]), bins)
-    model.load_state_dict(state["model"])
-    model.eval()
-    updates = state.get("updates")
-    del state
+    bins = data.config.audio.n_mels
     predicted, reference = MelMoments(bins), MelMoments(bins)
     for index in chosen:
-        item = data[index]
-        phones = item["phones"]
-        output = model(phones[None], torch.tensor([len(phones)]), durations=item["durations"][None])
-        predicted.add(output["mel"][0])
-        reference.add(item["mel"])
+        mel, target = aligned_mel_pair(model, data[index])
+        predicted.add(mel)
+        reference.add(target)
     record = {
         "format": FORMAT, "feature_frontend": FEATURE_FRONTEND, "checkpoint_sha256": sha256_file(args.checkpoint),
         "updates": updates, "cache_manifest_sha256": fingerprint, "split": "train", "seed": args.seed,
