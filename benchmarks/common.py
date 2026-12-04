@@ -108,10 +108,12 @@ class SynthesisRecorder:
 
     def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float) -> None:
         prompt_id = safe_label(prompt["id"])
-        wave = np.asarray(wave, dtype=np.float32).reshape(-1)
-        if not wave.size or not np.isfinite(wave).all():
+        wave = np.asarray(wave, dtype=np.float32)
+        if wave.ndim != 1 or not wave.size or not np.isfinite(wave).all():
             raise ValueError(f"{self.system} returned invalid audio for {prompt['id']}")
-        sf.write(self.root / "raw" / f"{prompt_id}.wav", np.clip(wave, -1, 1), rate, subtype="FLOAT")
+        if rate <= 0 or not np.isfinite(seconds) or seconds < 0:
+            raise ValueError(f"{self.system} returned invalid rate or timing for {prompt_id}")
+        sf.write(self.root / "raw" / f"{prompt_id}.wav", wave, rate, subtype="FLOAT")
         sf.write(self.root / "normalized" / f"{prompt_id}.wav", normalize_for_listening(wave), rate,
                  subtype="PCM_16")
         stats = audio_stats(wave, rate)
