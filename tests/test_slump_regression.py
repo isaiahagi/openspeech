@@ -1,0 +1,54 @@
+import json
+import unittest
+from pathlib import Path
+
+from benchmarks.common import load_prompts
+from benchmarks.regression import check_word_budget
+
+RULES = Path("configs/slump_regression.json")
+COUNTS = (16, 13, 12, 13, 17, 17, 11, 17, 12, 16, 27, 16)
+BASELINE = {"ab-02": 2, "ab-03": 1, "ab-07": 2, "ab-11": 3}
+
+
+class SlumpRegressionTests(unittest.TestCase):
+    def setUp(self):
+        self.rules = json.loads(RULES.read_text(encoding="utf-8"))
+        self.prompts = load_prompts(Path(self.rules["prompts"]), [self.rules["set"]])
+        self.rows = [item | {"word_count": count, "word_edits": BASELINE.get(item["id"], 0)}
+                     for item, count in zip(self.prompts, COUNTS, strict=True)]
+
+    def test_selected_checkpoint_establishes_an_eight_edit_budget(self):
+        report = check_word_budget(self.rows, self.prompts, self.rules)
+        self.assertTrue(report["passed"])
+        self.assertEqual((report["word_edits"], report["word_count"]), (8, 187))
+        self.assertEqual(report["focus"]["ab-02"]["word_edits"], 2)
+        self.assertEqual(report["focus"]["ab-11"]["word_edits"], 3)
+
+    def test_losing_the_question_or_narration_is_not_hidden_by_total_wer(self):
+        for focus in ("ab-02", "ab-11"):
+            with self.subTest(focus=focus):
+                rows = [row | {"word_edits": row["word_edits"] + (row["id"] == focus) - (row["id"] == "ab-07")}
+                        for row in self.rows]
+                report = check_word_budget(rows, self.prompts, self.rules)
+                self.assertEqual(report["word_edits"], 8)
+                self.assertFalse(report["focus"][focus]["passed"])
+                self.assertFalse(report["passed"])
+
+    def test_total_budget_catches_regressions_outside_focus(self):
+        self.rows[0]["word_edits"] = 1
+        report = check_word_budget(self.rows, self.prompts, self.rules)
+        self.assertTrue(all(item["passed"] for item in report["focus"].values()))
+        self.assertFalse(report["passed"])
+
+    def test_rejects_prompt_substitution_and_missing_rows(self):
+        with self.assertRaisesRegex(ValueError, "missing="):
+            check_word_budget(self.rows[:-1], self.prompts, self.rules)
+        self.rows[1]["text"] = "An easier question?"
+        with self.assertRaisesRegex(ValueError, "metadata changed"):
+            check_word_budget(self.rows, self.prompts, self.rules)
+
+    def test_denominator_guard_catches_shift_between_focus_and_other_prompt(self):
+        self.rows[0]["word_count"] -= 1
+        self.rows[1]["word_count"] += 1
+        with self.assertRaisesRegex(ValueError, "ab-02: normalized"):
+            check_word_budget(self.rows, self.prompts, self.rules)

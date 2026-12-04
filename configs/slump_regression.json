@@ -1,0 +1,14 @@
+{
+  "prompts": "configs/kokoro_challenge.json",
+  "set": "dev",
+  "word_protocol": {
+    "version": 1,
+    "words": "openai/whisper-base.en@911407f4214e0e1d82085af863093ec0b66f9cd6"
+  },
+  "word_count": 187,
+  "max_word_edits": 8,
+  "focus": {
+    "ab-02": {"word_count": 13, "max_word_edits": 2},
+    "ab-11": {"word_count": 27, "max_word_edits": 3}
+  }
+}
