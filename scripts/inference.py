@@ -9,15 +9,20 @@ from openspeech.audio.wav import write_wav
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, SILENCE, Vocabulary
+from openspeech.tokenizer.pauses import insert_silence, punctuation_boundaries
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
 
 
 def prepare_input(text: str, phonemize: EnglishPhonemizer, vocabulary: Vocabulary,
-                  max_phonemes: int) -> list[int]:
+                  max_phonemes: int, *, punctuation_pauses: bool = False) -> list[int]:
     phones = phonemize(text)
     if len(phones) + 2 > max_phonemes:
         raise ValueError("Text exceeds the phone limit; split it into shorter passages")
+    if punctuation_pauses:
+        breaks = punctuation_boundaries(text, phonemize, phones)
+        if len(phones) + 2 + len(breaks) <= max_phonemes:
+            phones = insert_silence(phones, breaks)
     return vocabulary.encode([SILENCE, *phones, SILENCE])
 
 
@@ -31,6 +36,7 @@ def main() -> None:
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--espeak-library")
     parser.add_argument("--cpu-threads", type=int, default=8)
+    parser.add_argument("--punctuation-pauses", action="store_true", help="Try learned pauses at clause boundaries")
     args = parser.parse_args()
     if args.cpu_threads < 1:
         parser.error("--cpu-threads must be positive")
@@ -51,7 +57,8 @@ def main() -> None:
 
     phonemize = EnglishPhonemizer(args.espeak_library, expand=True)
     try:
-        ids = prepare_input(args.text, phonemize, vocabulary, config.max_phonemes)
+        ids = prepare_input(args.text, phonemize, vocabulary, config.max_phonemes,
+                            punctuation_pauses=args.punctuation_pauses)
     except ValueError as error:
         parser.error(str(error))
     mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]

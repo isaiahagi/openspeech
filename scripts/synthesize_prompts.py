@@ -16,6 +16,7 @@ from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
 from openspeech.tokenizer.normalize import TEXT_NORMALIZER
+from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
 from scripts.inference import prepare_input
@@ -32,6 +33,7 @@ def main() -> None:
     parser.add_argument("--vocoder", type=Path, default=Path("checkpoints/hifigan/generator_v1"))
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--punctuation-pauses", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     started = perf_counter()
@@ -53,7 +55,8 @@ def main() -> None:
 
     def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float]]:
         start = perf_counter()
-        ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes)
+        ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes,
+                            punctuation_pauses=args.punctuation_pauses)
         frontend_end = perf_counter()
         mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
         acoustic_end = perf_counter()
@@ -68,6 +71,7 @@ def main() -> None:
         "vocoder_sha256": sha256_file(args.vocoder),
         "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
+        "pause_policy": PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only",
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
         "total_parameters": acoustic + vocoder_params,
         "deployable_fp32_weights_mib": (acoustic + vocoder_params) * 4 / 1024**2,
