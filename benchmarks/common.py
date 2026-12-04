@@ -121,17 +121,23 @@ class SynthesisRecorder:
         self.system = system
         self.provenance = provenance
         self.items = []
+        self.prompt_ids: set[str] = set()
         self.process = psutil.Process()
         self.started = time.perf_counter()
 
     def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float, *,
             stage_seconds: dict[str, float] | None = None) -> None:
         prompt_id = safe_label(prompt["id"])
+        canonical = prompt_id.casefold()
+        if canonical in self.prompt_ids:
+            raise ValueError(f"{self.system} already recorded prompt {prompt_id}")
         wave = np.asarray(wave, dtype=np.float32)
         if wave.ndim != 1 or not wave.size or not np.isfinite(wave).all():
             raise ValueError(f"{self.system} returned invalid audio for {prompt['id']}")
         if rate <= 0 or not np.isfinite(seconds) or seconds < 0:
             raise ValueError(f"{self.system} returned invalid rate or timing for {prompt_id}")
+        if stage_seconds and any(not np.isfinite(value) or value < 0 for value in stage_seconds.values()):
+            raise ValueError(f"{self.system} returned invalid stage timing for {prompt_id}")
         sf.write(self.root / "raw" / f"{prompt_id}.wav", wave, rate, subtype="FLOAT")
         sf.write(self.root / "normalized" / f"{prompt_id}.wav", normalize_for_listening(wave), rate,
                  subtype="PCM_16")
@@ -139,10 +145,13 @@ class SynthesisRecorder:
         self.items.append({"id": prompt["id"], "set": prompt["set"], "category": prompt["category"],
                            "text": prompt["text"], "synthesis_seconds": seconds,
                            "rtf": seconds / stats["seconds"], **stats})
+        self.prompt_ids.add(canonical)
         if stage_seconds is not None:
             self.items[-1]["stage_seconds"] = stage_seconds
 
     def finish(self, load_seconds: float, extra: dict | None = None) -> dict:
+        if not self.items or not np.isfinite(load_seconds) or load_seconds < 0:
+            raise ValueError("Cannot finish a synthesis run without prompts and valid load timing")
         peak_mib, memory_metric = process_ram_mib(self.process)
         audio = sum(item["seconds"] for item in self.items)
         compute = sum(item["synthesis_seconds"] for item in self.items)

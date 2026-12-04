@@ -29,6 +29,20 @@ class BenchmarkLabelTests(unittest.TestCase):
 
 
 class RecorderTests(unittest.TestCase):
+    def test_duplicate_recording_cannot_overwrite_the_original_wave(self):
+        prompt = {"id": "dev-01", "text": "Sample", "set": "dev", "category": "short"}
+        with TemporaryDirectory() as work:
+            recorder = SynthesisRecorder(Path(work), "test", {})
+            with self.assertRaisesRegex(ValueError, "without prompts"):
+                recorder.finish(0.1)
+            with self.assertRaisesRegex(ValueError, "stage timing"):
+                recorder.add(prompt, np.ones(20), 22050, 0.1, stage_seconds={"model": float("nan")})
+            recorder.add(prompt, np.full(20, 0.5), 22050, 0.1)
+            with self.assertRaisesRegex(ValueError, "already recorded"):
+                recorder.add(prompt | {"id": "DEV-01"}, np.zeros(20), 22050, 0.1)
+            restored, _ = sf.read(recorder.root / "raw/dev-01.wav", dtype="float32")
+            np.testing.assert_array_equal(restored, np.full(20, 0.5))
+
     def test_memory_reports_platform_high_water_units(self):
         windows = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=0, peak_wset=64 * 1024**2))
         other = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=32 * 1024**2))
