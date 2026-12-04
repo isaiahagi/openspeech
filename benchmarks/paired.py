@@ -45,4 +45,15 @@ def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, s
             "baseline_edits": int(before.sum()),
             "candidate_edits": int(after.sum()),
         }
+    if all("synthesis_seconds" in row and "seconds" in row for row in reference + matched):
+        def aggregate_rtf(rows: list[dict]) -> float:
+            audio = np.array([float(row["seconds"]) for row in rows])
+            compute = np.array([float(row["synthesis_seconds"]) for row in rows])
+            if not np.isfinite(audio).all() or not np.isfinite(compute).all() or np.any(audio <= 0) or np.any(compute < 0):
+                raise ValueError("Invalid audio duration or synthesis time")
+            return float(compute.sum() / audio.sum())
+
+        before_rtf, after_rtf = aggregate_rtf(reference), aggregate_rtf(matched)
+        result["rtf"] = {"baseline": before_rtf, "candidate": after_rtf,
+                         "speedup": before_rtf / after_rtf if after_rtf > 0 else None}
     return result

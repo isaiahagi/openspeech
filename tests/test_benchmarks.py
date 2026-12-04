@@ -66,6 +66,12 @@ class PairedTests(unittest.TestCase):
         wer = paired_deltas(baseline, candidate, draws=100, seed=42)["wer"]
         self.assertEqual(wer["delta"], -0.5)
         self.assertEqual(wer["interval_95"], [-0.5, -0.5])
+        for item in baseline:
+            item.update(seconds=5, synthesis_seconds=4)
+        for item in candidate:
+            item.update(seconds=10, synthesis_seconds=2)
+        rtf = paired_deltas(baseline, candidate, draws=100, seed=42)["rtf"]
+        self.assertEqual(rtf, {"baseline": 0.8, "candidate": 0.2, "speedup": 4.0})
         with self.assertRaisesRegex(ValueError, "identical prompt IDs"):
             paired_deltas(baseline, candidate[:1], draws=100, seed=42)
         candidate[0]["text"] = "different"
