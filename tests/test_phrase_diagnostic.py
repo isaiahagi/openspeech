@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 
 from openspeech.tokenizer import SILENCE
-from scripts.diagnose_phrase_boundary import boundary_frames, local_quiet_ms
+from scripts.diagnose_phrase_boundary import boundary_frames, local_quiet
 
 
 class PhraseDiagnosticTests(unittest.TestCase):
@@ -21,5 +21,7 @@ class PhraseDiagnosticTests(unittest.TestCase):
         wave = np.full(1000, 0.3, dtype=np.float32)
         wave[:100] = 0
         wave[480:525] = 0
-        self.assertEqual(local_quiet_ms(wave, center=500, rate=1000), 45)
-        self.assertEqual(local_quiet_ms(wave, center=700, rate=1000), 0)
+        self.assertEqual(local_quiet(wave, center=500, rate=1000, radius_ms=120),
+                         {"local_quiet_ms": 45, "quiet_touches_window_edge": False})
+        self.assertEqual(local_quiet(wave, center=700, rate=1000, radius_ms=120)["local_quiet_ms"], 0)
+        self.assertTrue(local_quiet(wave, center=535, rate=1000, radius_ms=30)["quiet_touches_window_edge"])

@@ -31,14 +31,16 @@ def boundary_frames(phones: list[str], durations: list[int], spoken_cut: int) ->
             "silence_token_frames": end - start}
 
 
-def local_quiet_ms(wave: np.ndarray, center: int, rate: int) -> float:
-    radius, hop = round(rate * 0.12), max(1, round(rate * 0.005))
+def local_quiet(wave: np.ndarray, center: int, rate: int, radius_ms: int) -> dict:
+    radius, hop = round(rate * radius_ms / 1000), max(1, round(rate * 0.005))
     window = wave[max(0, center - radius):min(len(wave), center + radius)]
     count = len(window) // hop
     rms = np.sqrt(np.square(window[:count * hop].reshape(count, hop), dtype=np.float64).mean(axis=1))
-    changes = np.flatnonzero(np.diff(np.r_[False, rms < 0.01, False]))
+    quiet = rms < 0.01
+    changes = np.flatnonzero(np.diff(np.r_[False, quiet, False]))
     longest = max(changes[1::2] - changes[::2], default=0)
-    return float(1000 * longest * hop / rate)
+    return {"local_quiet_ms": float(1000 * longest * hop / rate),
+            "quiet_touches_window_edge": bool(len(quiet) and (quiet[0] or quiet[-1]))}
 
 
 @torch.inference_mode()
@@ -52,9 +54,10 @@ def main() -> None:
     parser.add_argument("--vocoder", type=Path, default=Path("checkpoints/hifigan/generator_v1"))
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--radius-ms", type=int, default=300, help="Half-width of the local WAV measurement window")
     args = parser.parse_args()
-    if args.threads < 1 or args.output.exists():
-        parser.error("Use a positive thread count and a new output directory")
+    if args.threads < 1 or not 25 <= args.radius_ms <= 2000 or args.output.exists():
+        parser.error("Use positive threads, a 25–2,000 ms radius, and a new output directory")
     prompt = next((p for p in load_prompts(args.prompts, ["dev"]) if p["id"] == args.prompt), None)
     if prompt is None or not args.after or prompt["text"].count(args.after) != 1:
         parser.error("Select a dev prompt containing the boundary marker exactly once")
@@ -90,7 +93,8 @@ def main() -> None:
     provenance = {"checkpoint_sha256": sha256_file(args.checkpoint), "updates": updates, "threads": args.threads,
                   "vocoder_sha256": sha256_file(args.vocoder), "vocoder_config_sha256": sha256_file(args.vocoder_config)}
     report = {"prompt": args.prompt, "after": args.after, "text": text, "mapping": method, "raw_phone_cut": cut,
-              "model_spoken_phone_cut": len(left), "quiet_threshold_dbfs": -40, **provenance, "variants": {}}
+              "model_spoken_phone_cut": len(left), "quiet_threshold_dbfs": -40,
+              "quiet_window_radius_ms": args.radius_ms, **provenance, "variants": {}}
     for label, ids in variants.items():
         phones = [vocabulary.symbols[index] for index in ids]
         if [phone for phone in phones if phone != SILENCE] != left + right:
@@ -103,7 +107,7 @@ def main() -> None:
         info = boundary_frames(phones, output["durations"][0].tolist(), len(left))
         center = (info["boundary_start_frame"] + info["boundary_end_frame"]) * audio.hop_length // 2
         info["silence_token_ms"] = 1000 * info["silence_token_frames"] * audio.hop_length / audio.sample_rate
-        info["local_quiet_ms"] = local_quiet_ms(wave, center, audio.sample_rate)
+        info.update(local_quiet(wave, center, audio.sample_rate, args.radius_ms))
         recorder.add(prompt, wave, audio.sample_rate, elapsed)
         recorder.finish(load_seconds)
         report["variants"][label] = info | {"same_input_as_default": ids == variants["default"]}
