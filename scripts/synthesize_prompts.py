@@ -21,6 +21,7 @@ from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
 from openspeech.vocoder.mel_adapter import MelAdapter
+from openspeech.vocoder.mel_postfilter import MelPostfilter
 from scripts.inference import prepare_input
 
 
@@ -36,7 +37,9 @@ def main() -> None:
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--punctuation-pauses", action="store_true")
-    parser.add_argument("--mel-adapter", type=Path)
+    corrections = parser.add_mutually_exclusive_group()
+    corrections.add_argument("--mel-adapter", type=Path)
+    corrections.add_argument("--mel-postfilter", type=Path)
     parser.add_argument("--adapter-strength", type=float, default=0.5)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
@@ -54,11 +57,15 @@ def main() -> None:
     vocoder = HiFiGAN(args.vocoder, args.vocoder_config, audio)
     adapter = (MelAdapter.load(args.mel_adapter, audio.n_mels, checkpoint_hash, args.adapter_strength)
                if args.mel_adapter else None)
+    postfilter = (MelPostfilter.load(args.mel_postfilter, audio.n_mels, checkpoint_hash)
+                  if args.mel_postfilter else None)
     phonemize = EnglishPhonemizer(expand=True)
     load_seconds = perf_counter() - started
     acoustic = sum(p.numel() for p in model.parameters())
     # Count the state dict: under inference_mode, weight-norm removal leaves weights as plain tensors.
     vocoder_params = sum(t.numel() for t in vocoder.generator.state_dict().values())
+    postfilter_params = sum(t.numel() for t in postfilter.parameters()) if postfilter else 0
+    total_params = acoustic + vocoder_params + postfilter_params
 
     def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float]]:
         start = perf_counter()
@@ -69,6 +76,8 @@ def main() -> None:
         acoustic_end = perf_counter()
         if adapter is not None:
             mel = adapter(mel)
+        if postfilter is not None:
+            mel = postfilter(mel)
         adapter_end = perf_counter()
         wave = vocoder.synthesize(mel)
         return wave, {"frontend": frontend_end - start, "acoustic": acoustic_end - frontend_end,
@@ -80,14 +89,16 @@ def main() -> None:
         "checkpoint_sha256": checkpoint_hash,
         "mel_adapter": ({"sha256": sha256_file(args.mel_adapter), "strength": args.adapter_strength}
                         if args.mel_adapter else None),
+        "mel_postfilter": ({"sha256": sha256_file(args.mel_postfilter), "parameters": postfilter_params}
+                           if args.mel_postfilter else None),
         "vocoder_sha256": sha256_file(args.vocoder),
         "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
         "phone_fallback": PHONE_FALLBACK,
         "pause_policy": PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only",
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
-        "total_parameters": acoustic + vocoder_params,
-        "deployable_fp32_weights_mib": (acoustic + vocoder_params) * 4 / 1024**2,
+        "total_parameters": total_params,
+        "deployable_fp32_weights_mib": total_params * 4 / 1024**2,
         "files_mib": {"acoustic_checkpoint_with_optimizer": file_megabytes(args.checkpoint),
                       "vocoder": file_megabytes(args.vocoder)},
         "threads": args.threads, "vocoder_name": f"HiFi-GAN {vocoder.variant}",
