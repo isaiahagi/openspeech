@@ -1,0 +1,16 @@
+{
+  "prompts": [
+    {"id": "ab-01", "set": "dev", "category": "conversation", "text": "I brought an extra umbrella, so you don't have to walk back in the rain."},
+    {"id": "ab-02", "set": "dev", "category": "question", "text": "Wait, did you put cinnamon in the coffee, or am I imagining it?"},
+    {"id": "ab-03", "set": "dev", "category": "question", "text": "How long does the little ferry wait when the fog rolls in?"},
+    {"id": "ab-04", "set": "dev", "category": "surprise", "text": "I thought the lights were broken. Look, the whole garden just lit up!"},
+    {"id": "ab-05", "set": "dev", "category": "narration", "text": "By morning, the frost had melted from the fence, leaving tiny beads of water along the wire."},
+    {"id": "ab-06", "set": "dev", "category": "instructions", "text": "Slide the blue lever toward you, count to three, then press the small button on the right."},
+    {"id": "ab-07", "set": "dev", "category": "numbers", "text": "The museum closes at 4:45, and two tickets cost $18.75."},
+    {"id": "ab-08", "set": "dev", "category": "technical", "text": "A barometer measures air pressure, but it does not tell you how quickly the wind is blowing."},
+    {"id": "ab-09", "set": "dev", "category": "contrast", "text": "I asked for the green folder, not the gray one beside it."},
+    {"id": "ab-10", "set": "dev", "category": "punctuation", "text": "We have three choices: take the stairs, wait for the elevator, or walk around the courtyard."},
+    {"id": "ab-11", "set": "dev", "category": "long", "text": "When the baker opened the back door to let in some air, a sparrow hopped inside, looked around the warm room, and left without touching a crumb."},
+    {"id": "ab-12", "set": "dev", "category": "contrast", "text": "The lead pipe was heavier than I expected, so Maya offered to lead the way downstairs."}
+  ]
+}

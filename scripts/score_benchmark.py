@@ -34,6 +34,7 @@ PROTOCOL = {
     "phones": f"{MODEL_ID}@{MODEL_REVISION}",
     "phone_reference_normalizer": TEXT_NORMALIZER,
 }
+WORD_PROTOCOL = PROTOCOL | {"phones": None, "phone_reference_normalizer": None}
 
 
 def edits(reference: list, hypothesis: list) -> int:
@@ -63,31 +64,35 @@ def main() -> None:
     if not systems:
         raise SystemExit("No synthesis.json files found")
 
-    protocol = PROTOCOL if not args.words_only else PROTOCOL | {"phones": None, "phone_reference_normalizer": None}
+    protocol = WORD_PROTOCOL if args.words_only else PROTOCOL
     score_keys = WORD_KEYS if args.words_only else SCORE_KEYS
     cache_name = "word-scores.json" if args.words_only else "scores.json"
     report_prefix = "word-" if args.words_only else ""
-    pending, fingerprints = {}, {}
+    pending, word_pending, fingerprints = {}, {}, {}
     for name, summary in systems.items():
         if not summary["items"]:
             parser.error(f"{name} has no synthesized prompts")
         validate_prompt_ids(summary["items"])
-        cached = load_scores(args.benchmark / name / cache_name, protocol)
-        full_cache = load_scores(args.benchmark / name / "scores.json", PROTOCOL) if args.words_only else {}
+        full_cache = load_scores(args.benchmark / name / "scores.json", PROTOCOL)
+        words_cache = load_scores(args.benchmark / name / "word-scores.json", WORD_PROTOCOL)
         fingerprints[name] = {}
         for item in summary["items"]:
             key = item["id"]
             inputs = score_input(item, args.benchmark / name / "raw" / f"{key}.wav")
             fingerprints[name][key] = inputs
-            scores = cached_score(cached.get(key), inputs, score_keys)
-            if scores is None and args.words_only:
-                scores = cached_score(full_cache.get(key), inputs, score_keys)
-            if scores is None:
-                pending.setdefault(name, []).append(item)
+            full = cached_score(full_cache.get(key), inputs)
+            if full is not None:
+                item.update({field: full[field] for field in score_keys})
+                continue
+            words = cached_score(words_cache.get(key), inputs, WORD_KEYS)
+            if words is not None:
+                item.update(words)
             else:
-                item.update(scores)
-    recognizer = WordRecognizer(args.word_model_cache, BENCHMARK_MODEL, BENCHMARK_REVISION) if pending else None
-    for name, items in pending.items():
+                word_pending.setdefault(name, []).append(item)
+            if not args.words_only:
+                pending.setdefault(name, []).append(item)
+    recognizer = WordRecognizer(args.word_model_cache, BENCHMARK_MODEL, BENCHMARK_REVISION) if word_pending else None
+    for name, items in word_pending.items():
         for item in items:
             wave = load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")
             hypothesis, _, _ = recognizer.score(wave, item["text"])
@@ -99,6 +104,10 @@ def main() -> None:
                         word_edits=edits([vocab[w] for w in ref_words], [vocab[w] for w in hyp_words]),
                         char_edits=edits(ref_chars, hyp_chars))
         print(f"WER pass: {name}", flush=True)
+        write_scores(args.benchmark / name / "word-scores.json", WORD_PROTOCOL, {
+            item["id"]: {"inputs": fingerprints[name][item["id"]], "scores": {k: item[k] for k in WORD_KEYS}}
+            for item in systems[name]["items"]
+        })
     del recognizer
     gc.collect()
 
@@ -133,6 +142,8 @@ def main() -> None:
                 "cer": total("char_edits") / total("char_count"),
                 "per": total("phone_edits") / total("phone_count") if not args.words_only and total("phone_count") else None,
                 "aggregate_rtf": total("synthesis_seconds") / total("seconds"),
+                "p95_rtf": float(np.percentile([i["rtf"] for i in items], 95)),
+                "p95_synthesis_seconds": float(np.percentile([i["synthesis_seconds"] for i in items], 95)),
                 "mean_peak": float(np.mean([i["peak"] for i in items])),
                 "mean_rms": float(np.mean([i["rms"] for i in items])),
                 "clipped_prompts": sum(i["clipped_fraction"] > 0 for i in items),
@@ -142,7 +153,7 @@ def main() -> None:
                 "seconds_per_word": total("seconds") / total("word_count"),
             }
         for key in ("family", "total_parameters", "acoustic_parameters", "deployable_fp32_weights_mib",
-                    "peak_process_ram_mib", "native_sample_rate", "threads", "load_seconds"):
+                    "peak_process_ram_mib", "process_ram_metric", "native_sample_rate", "threads", "load_seconds"):
             result[key] = summary.get(key)
         table.append(result)
         for item in summary["items"]:

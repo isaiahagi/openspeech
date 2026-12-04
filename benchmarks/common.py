@@ -10,6 +10,7 @@ Every synthesizer writes the same layout so one scorer can compare systems:
 import hashlib
 import json
 import platform
+import sys
 import time
 from pathlib import Path, PureWindowsPath
 
@@ -17,16 +18,42 @@ import numpy as np
 import psutil
 import soundfile as sf
 
+try:
+    import resource
+except ImportError:
+    resource = None
+
 LISTENING_RMS_DBFS = -20.0
 PEAK_CEILING = 0.89  # about -1 dBFS
+PROMPT_SETS = {"showcase", "dev", "final"}
+
+
+def process_ram_mib(process: psutil.Process) -> tuple[float, str]:
+    memory = process.memory_info()
+    if hasattr(memory, "peak_wset"):
+        return memory.peak_wset / 1024**2, "windows_peak_working_set"
+    if resource is not None and sys.platform in {"linux", "darwin"}:
+        high_water = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        if high_water > 0:
+            units = 1024**2 if sys.platform == "darwin" else 1024
+            return high_water / units, "process_peak_rss"
+    return memory.rss / 1024**2, "current_rss_fallback"
 
 
 def load_prompts(path: Path, sets: list[str]) -> list[dict]:
-    prompts = json.loads(Path(path).read_text(encoding="utf-8"))["prompts"]
+    payload = json.loads(Path(path).read_text(encoding="utf-8"))
+    prompts = payload.get("prompts") if isinstance(payload, dict) else None
+    if not isinstance(prompts, list) or not prompts:
+        raise ValueError(f"{path} must contain a nonempty prompts array")
+    for index, prompt in enumerate(prompts, start=1):
+        if (not isinstance(prompt, dict) or any(not isinstance(prompt.get(key), str) or not prompt[key].strip()
+                                                for key in ("id", "text", "category", "set"))
+                or prompt["set"] not in PROMPT_SETS):
+            raise ValueError(f"{path}: invalid prompt at position {index}")
+    validate_prompt_ids(prompts)
     chosen = [p for p in prompts if p["set"] in sets]
     if not chosen:
         raise ValueError(f"No prompts in sets {sets}")
-    validate_prompt_ids(chosen)
     return chosen
 
 
@@ -103,17 +130,23 @@ class SynthesisRecorder:
         self.system = system
         self.provenance = provenance
         self.items = []
+        self.prompt_ids: set[str] = set()
         self.process = psutil.Process()
         self.started = time.perf_counter()
 
     def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float, *,
             stage_seconds: dict[str, float] | None = None) -> None:
         prompt_id = safe_label(prompt["id"])
+        canonical = prompt_id.casefold()
+        if canonical in self.prompt_ids:
+            raise ValueError(f"{self.system} already recorded prompt {prompt_id}")
         wave = np.asarray(wave, dtype=np.float32)
         if wave.ndim != 1 or not wave.size or not np.isfinite(wave).all():
             raise ValueError(f"{self.system} returned invalid audio for {prompt['id']}")
         if rate <= 0 or not np.isfinite(seconds) or seconds < 0:
             raise ValueError(f"{self.system} returned invalid rate or timing for {prompt_id}")
+        if stage_seconds and any(not np.isfinite(value) or value < 0 for value in stage_seconds.values()):
+            raise ValueError(f"{self.system} returned invalid stage timing for {prompt_id}")
         sf.write(self.root / "raw" / f"{prompt_id}.wav", wave, rate, subtype="FLOAT")
         sf.write(self.root / "normalized" / f"{prompt_id}.wav", normalize_for_listening(wave), rate,
                  subtype="PCM_16")
@@ -121,11 +154,14 @@ class SynthesisRecorder:
         self.items.append({"id": prompt["id"], "set": prompt["set"], "category": prompt["category"],
                            "text": prompt["text"], "synthesis_seconds": seconds,
                            "rtf": seconds / stats["seconds"], **stats})
+        self.prompt_ids.add(canonical)
         if stage_seconds is not None:
             self.items[-1]["stage_seconds"] = stage_seconds
 
     def finish(self, load_seconds: float, extra: dict | None = None) -> dict:
-        memory = self.process.memory_info()
+        if not self.items or not np.isfinite(load_seconds) or load_seconds < 0:
+            raise ValueError("Cannot finish a synthesis run without prompts and valid load timing")
+        peak_mib, memory_metric = process_ram_mib(self.process)
         audio = sum(item["seconds"] for item in self.items)
         compute = sum(item["synthesis_seconds"] for item in self.items)
         stages: dict[str, float] = {}
@@ -137,8 +173,11 @@ class SynthesisRecorder:
             "prompts": len(self.items), "audio_seconds": audio, "synthesis_seconds": compute,
             "aggregate_rtf": compute / audio if audio else None,
             "median_rtf": float(np.median([item["rtf"] for item in self.items])),
+            "p95_rtf": float(np.percentile([item["rtf"] for item in self.items], 95)),
+            "p95_synthesis_seconds": float(np.percentile([item["synthesis_seconds"] for item in self.items], 95)),
             "load_seconds": load_seconds,
-            "peak_process_ram_mib": getattr(memory, "peak_wset", memory.rss) / 1024**2,
+            "peak_process_ram_mib": peak_mib,
+            "process_ram_metric": memory_metric,
             "host": {"cpu": platform.processor(), "logical_cpus": psutil.cpu_count(),
                      "physical_cpus": psutil.cpu_count(logical=False), "os": platform.platform(),
                      "python": platform.python_version()},

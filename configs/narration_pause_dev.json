@@ -1,0 +1,12 @@
+{
+  "prompts": [
+    {"id": "np-01", "set": "dev", "category": "narration", "text": "Once the path came out from under the trees, a row of bright orange flags showed the hikers where to turn."},
+    {"id": "np-02", "set": "dev", "category": "narration", "text": "After the lights went out in the kitchen, everyone carried their plates outside and finished eating beside the garden wall."},
+    {"id": "np-03", "set": "dev", "category": "narration", "text": "The ferry had just pulled away from the dock, and a bicycle still stood against the railing where its rider had left it."},
+    {"id": "np-04", "set": "dev", "category": "narration", "text": "When the first train arrived at the outdoor station, a gust of warm air lifted the loose pages from the empty bench."},
+    {"id": "np-05", "set": "dev", "category": "narration", "text": "The librarian slid the heavy box across the floor, but its lid came loose and a dozen old postcards spilled beneath the shelves."},
+    {"id": "np-06", "set": "dev", "category": "narration", "text": "When the band stopped playing by the river, an echo from the stone bridge seemed to carry the last note across the water."},
+    {"id": "np-07", "set": "dev", "category": "narration", "text": "By the time the snow reached the lower fields, a thin layer of ice had already formed inside the buckets by the gate."},
+    {"id": "np-08", "set": "dev", "category": "narration", "text": "At the top of the empty parking garage, Mira could hear the boat horns, see the traffic lights, and follow the river past the stadium."}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "prompts": [
+    {"id":"cp-n01","set":"dev","category":"narration","text":"After Ada carried the clay pots behind the greenhouse, a robin landed on the empty trolley and pecked at a leaf."},
+    {"id":"cp-n02","set":"dev","category":"narration","text":"The carpenter turned the unfinished cabinet toward the light, then marked each uneven corner with a short stroke of blue chalk."},
+    {"id":"cp-n03","set":"dev","category":"narration","text":"When the last cable slipped beneath the surface, the crew turned off the motors and waited for the ripples to fade."},
+    {"id":"cp-n04","set":"dev","category":"narration","text":"Clara had packed a jar of apricot jam for the picnic, but the lid came loose before she reached the meadow."},
+    {"id":"cp-n05","set":"dev","category":"narration","text":"The shadows from the windmill stretched across the hillside; each slow turn carried them over another patch of bright yellow grass."},
+    {"id":"cp-n06","set":"dev","category":"narration","text":"While the last pair of skaters circled the rink, an attendant stacked the spare cones beside the door and switched off one light."},
+    {"id":"cp-n07","set":"dev","category":"narration","text":"The brass key slid out from beneath the cushion, and Len caught it just before it fell through the gap in the boards."},
+    {"id":"cp-n08","set":"dev","category":"narration","text":"As the clock on the landing struck midnight, a strip of moonlight shifted across the rug and caught the pattern along its edge."},
+    {"id":"cp-n09","set":"dev","category":"narration","text":"The heavy rain covered the faded trail marks, yet a crooked post beside the stream still pointed toward the shelter."},
+    {"id":"cp-n10","set":"dev","category":"narration","text":"After the orchestra packed away its instruments, the caretaker found a tiny silver button beneath the chair nearest the stage."},
+    {"id":"cp-q01","set":"dev","category":"question","text":"When you opened the cupboard by the workshop, did you notice a second roll of tape beside the box with the bent lid?"},
+    {"id":"cp-q02","set":"dev","category":"question","text":"Can you tell me why the lantern in the hallway keeps blinking, even after we replaced the batteries and cleaned both contacts?"},
+    {"id":"cp-q03","set":"dev","category":"question","text":"If the bus leaves us near the east entrance, which path will take us past the fountain without going through the crowded market?"},
+    {"id":"cp-q04","set":"dev","category":"question","text":"Now that the grocery delivery has arrived at the back entrance, should we unpack the apples first or clear more room beside the sink?"},
+    {"id":"cp-q05","set":"dev","category":"question","text":"Did the small bell ring twice or three times?"},
+    {"id":"cp-q06","set":"dev","category":"question","text":"Really, you're taking the purple suitcase?"}
+  ]
+}

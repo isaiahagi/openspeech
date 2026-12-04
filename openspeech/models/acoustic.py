@@ -109,7 +109,16 @@ class OpenSpeech(nn.Module):
 
     def forward(self, phones: Tensor, phone_lengths: Tensor, *, durations: Tensor | None = None,
                 pitch: Tensor | None = None, voiced: Tensor | None = None,
-                energy: Tensor | None = None, detach_conditioning: bool = False) -> dict[str, Tensor]:
+                energy: Tensor | None = None, detach_conditioning: bool = False,
+                speaking_rate: float = 1.0, pause_limit: tuple[int, int] | None = None) -> dict[str, Tensor]:
+        if not 0.75 <= speaking_rate <= 1.25:
+            raise ValueError("Speaking rate must be between 0.75 and 1.25")
+        if durations is not None and speaking_rate != 1.0:
+            raise ValueError("Speaking rate requires predicted durations")
+        if pause_limit is not None:
+            silence_id, cap_frames = pause_limit
+            if durations is not None or not 0 < silence_id < self.embedding.num_embeddings or not 1 <= cap_frames <= self.config.max_phone_frames:
+                raise ValueError("Pause limits require predicted durations, a silence ID, and a valid frame cap")
         if phones.size(1) > self.config.max_phonemes:
             raise ValueError("Phone sequence too long; shorten input text")
         phone_pad = padding_mask(phone_lengths, phones.size(1))
@@ -121,7 +130,14 @@ class OpenSpeech(nn.Module):
         log_duration = self.duration(x, phone_pad).squeeze(-1)
         if durations is None:
             upper = math.log1p(self.config.max_phone_frames)
-            durations = log_duration.clamp(max=upper).expm1().round().clamp_min(1).long()
+            frames = log_duration.clamp(max=upper).expm1()
+            if speaking_rate != 1.0:
+                frames = (frames / speaking_rate).clamp(max=self.config.max_phone_frames)
+            durations = frames.round().clamp_min(1).long()
+            if pause_limit is not None:
+                positions_in_text = torch.arange(phones.size(1), device=phones.device)[None, :]
+                internal = (positions_in_text > 0) & (positions_in_text < phone_lengths[:, None] - 1)
+                durations = torch.where(internal & phones.eq(silence_id), durations.clamp(max=cap_frames), durations)
         durations = durations.masked_fill(phone_pad, 0)
         x, frame_pad = self.regulator(x, durations, self.config.max_frames)
         frame_mask = frame_pad.unsqueeze(-1)
