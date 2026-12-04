@@ -6,13 +6,12 @@ it with other systems measured under the same conditions.
 """
 
 import argparse
-import hashlib
 from pathlib import Path
 from time import perf_counter
 
 import torch
 
-from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts
+from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, sha256_file
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
@@ -60,7 +59,9 @@ def main() -> None:
     synthesize("Warm up the kernels before timing.")  # Identical untimed warm-up for every system.
     recorder = SynthesisRecorder(args.output, args.system, {
         "family": "OpenSpeech", "checkpoint": str(args.checkpoint), "updates": updates,
-        "checkpoint_sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
+        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "vocoder_sha256": sha256_file(args.vocoder),
+        "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
         "total_parameters": acoustic + vocoder_params,

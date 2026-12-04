@@ -7,6 +7,7 @@ Every synthesizer writes the same layout so one scorer can compare systems:
     <out>/<system>/synthesis.json              timings, RAM, sizes, provenance
 """
 
+import hashlib
 import json
 import platform
 import time
@@ -140,3 +141,11 @@ class SynthesisRecorder:
 
 def file_megabytes(*paths: Path) -> float:
     return sum(Path(p).stat().st_size for p in paths) / 1024**2
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024**2), b""):
+            digest.update(block)
+    return digest.hexdigest()
