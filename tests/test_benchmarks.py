@@ -55,6 +55,17 @@ class RecorderTests(unittest.TestCase):
             restored, _ = sf.read(recorder.root / "raw/dev-01.wav", dtype="float32")
             np.testing.assert_array_equal(restored, np.full(20, 0.5))
 
+    def test_summary_preserves_tail_latency(self):
+        prompt = {"id": "short", "text": "Sample", "set": "dev", "category": "short"}
+        with TemporaryDirectory() as work:
+            recorder = SynthesisRecorder(Path(work), "test", {})
+            recorder.add(prompt, np.full(1000, 0.25), 1000, 0.1)
+            recorder.add(prompt | {"id": "slow"}, np.full(1000, 0.25), 1000, 0.7)
+            result = recorder.finish(0.1)
+            self.assertAlmostEqual(result["aggregate_rtf"], 0.4)
+            self.assertAlmostEqual(result["p95_rtf"], 0.67)
+            self.assertAlmostEqual(result["p95_synthesis_seconds"], 0.67)
+
     def test_memory_reports_platform_high_water_units(self):
         windows = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=0, peak_wset=64 * 1024**2))
         other = SimpleNamespace(memory_info=lambda: SimpleNamespace(rss=32 * 1024**2))

@@ -142,6 +142,8 @@ def main() -> None:
                 "cer": total("char_edits") / total("char_count"),
                 "per": total("phone_edits") / total("phone_count") if not args.words_only and total("phone_count") else None,
                 "aggregate_rtf": total("synthesis_seconds") / total("seconds"),
+                "p95_rtf": float(np.percentile([i["rtf"] for i in items], 95)),
+                "p95_synthesis_seconds": float(np.percentile([i["synthesis_seconds"] for i in items], 95)),
                 "mean_peak": float(np.mean([i["peak"] for i in items])),
                 "mean_rms": float(np.mean([i["rms"] for i in items])),
                 "clipped_prompts": sum(i["clipped_fraction"] > 0 for i in items),

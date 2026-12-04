@@ -173,6 +173,8 @@ class SynthesisRecorder:
             "prompts": len(self.items), "audio_seconds": audio, "synthesis_seconds": compute,
             "aggregate_rtf": compute / audio if audio else None,
             "median_rtf": float(np.median([item["rtf"] for item in self.items])),
+            "p95_rtf": float(np.percentile([item["rtf"] for item in self.items], 95)),
+            "p95_synthesis_seconds": float(np.percentile([item["synthesis_seconds"] for item in self.items], 95)),
             "load_seconds": load_seconds,
             "peak_process_ram_mib": peak_mib,
             "process_ram_metric": memory_metric,
