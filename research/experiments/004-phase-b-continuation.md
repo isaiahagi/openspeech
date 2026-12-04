@@ -2,8 +2,8 @@
 
 Status: in progress. [Experiment 003](003-natural-speech.md) selected the
 6,000-update Phase B checkpoint and preserved the 6,304-update checkpoint
-for resuming training. Selection does not change until the new text-only
-development results are available. The final set stays sealed.
+for resuming training. The 6,000-update checkpoint remains selected after
+this interim evaluation. The final set stays sealed.
 
 ## Training
 
@@ -41,6 +41,28 @@ Run order and CPU contention were not controlled, so these figures are a
 within-machine pilot, not a latency comparison with archived competitors.
 V3 loaded the upstream weights and rendered all eight showcase prompts; no
 matched V3 WER or latency result is reported.
+
+## Interim text-only intelligibility
+
+One pinned Whisper base.en scorer processed all 36 prompts (351 normalized
+words). The older OpenSpeech V1, Piper and Kokoro WAVs came from experiment
+003; the two 7,000-update renders are new. This matches prompts and scoring,
+not timing conditions.
+
+| System | Word edits | WER | CER |
+| --- | ---: | ---: | ---: |
+| OpenSpeech 6,000 / V1 (selected) | 8 | 2.3% | 1.1% |
+| Kokoro af_heart | 9 | 2.6% | 1.1% |
+| OpenSpeech 7,000 / V2 | 12 | 3.4% | 1.5% |
+| Piper LJSpeech medium | 14 | 4.0% | 1.3% |
+| OpenSpeech 7,000 / V1 | 16 | 4.6% | 1.5% |
+
+For update 7,000 / V2 vs Piper, the WER difference was −0.57 percentage
+points (prompt-paired 95% bootstrap interval −2.56 to +1.32 points).
+Against Kokoro it was +0.85 points (−2.16 to +3.55). The V2 point estimate
+beat Piper's WER but not its CER, and both WER intervals include zero.
+The next control pairs V2 with the selected 6,000-update checkpoint to
+separate the vocoder change from the acoustic checkpoint change.
 
 ## Decision gates
 
