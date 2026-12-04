@@ -1,9 +1,10 @@
-# OpenSpeech 0.2.0.dev0 model card
+# Slump 1.0 model card
 
 | Field | Specification |
 | --- | --- |
 | Project | OpenSpeech, independent open-source AI research |
-| Version | 0.2.0.dev0 (development; no release, no distributed weights) |
+| Model name | Slump 1.0 |
+| Software version | OpenSpeech 0.2.0.dev0 (development; no model release or distributed weights) |
 | Repository | [isaiahagi/openspeech](https://github.com/isaiahagi/openspeech) |
 | Status | Experimental research implementation. See the [natural-speech log](research/experiments/003-natural-speech.md) for measured results |
 | Acoustic architecture | FastSpeech 2-inspired encoder/decoder with duration, frame pitch, voicing and energy predictors (unchanged since 0.1.x) |
@@ -34,8 +35,8 @@ production-ready.
 - **Splits:** of 13,100 clips (23.9 h, archive SHA-256 verified), 10,377
   passed alignment. They are split by transcript into train, a 273-clip
   development set used for checkpoint selection, and a 301-clip final test
-  set kept sealed in a separate file (`configs/splits/`). Phase B training
-  continues toward 25,000+ updates.
+  set kept sealed in a separate file (`configs/splits/`). A newer local
+  checkpoint at 22,870 updates is a candidate, not the default.
 
 LJSpeech is a single-reader, US public-domain audiobook corpus, distributed
 separately. Durations come from wav2vec2 eSpeak CTC alignment with a

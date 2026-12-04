@@ -2,7 +2,7 @@
   <img src="assets/logo.svg" alt="OpenSpeech" width="120" />
 </p>
 <p align="center"><strong>OpenSpeech</strong></p>
-<p align="center">Open-source neural text-to-speech that runs on a CPU.</p>
+<p align="center">Slump 1.0 · Open-source neural text-to-speech that runs on a CPU.</p>
 <p align="center">
   <img alt="Version" src="https://img.shields.io/badge/version-0.2.0.dev0-111111?style=flat-square" />
   <img alt="Status" src="https://img.shields.io/badge/status-experimental-111111?style=flat-square" />
@@ -16,7 +16,11 @@
 
 ### What it is
 
-A small FastSpeech 2-inspired TTS model, trained from scratch, built for regular hardware. It predicts duration, pitch, voicing and energy explicitly. American English, single speaker.
+**Slump 1.0** is the name of the OpenSpeech acoustic model. It's a small
+FastSpeech 2-inspired model, trained from scratch for regular hardware.
+It predicts duration, pitch, voicing and energy. American English, single
+speaker. OpenSpeech remains the project and Python package name; Slump 1.0
+is a model name, not a claim that the project has shipped a 1.0 release.
 
 ```text
 Text → Phonemes → Acoustic model → Mel → HiFi-GAN → WAV
