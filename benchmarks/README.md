@@ -66,3 +66,19 @@ resample entire matched prompts. These intervals describe uncertainty on this
 prompt sample, not a result on an independent release set. Use `--v3` with
 the V3 weights and config to test that vocoder on the same mels. V1 is still
 the default; the upstream V2/V3 weights are fetched separately, not bundled.
+
+## Additional size-matched CPU baseline
+
+`benchmarks.synth_pocket` runs Kyutai's 7M English model with its upstream Alba
+preset and the public, no-voice-cloning weights. Use a separate environment
+with `pocket-tts==4.0.1`, CPU PyTorch, `soundfile`, and `psutil`; it is not an
+OpenSpeech runtime dependency.
+
+```powershell
+& $PocketPython -m benchmarks.synth_pocket --output $B --threads 4
+python -m scripts.score_benchmark $B --words-only
+```
+
+The first run may fetch assets; don't use that run to compare cold-start
+latency. For a timed run use a new output directory, cached assets and
+`--offline`. Set the same thread count across all local systems.
