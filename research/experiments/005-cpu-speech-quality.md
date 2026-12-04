@@ -1,0 +1,56 @@
+# 005 — CPU speech quality and lightweight vocoder adaptation
+
+## Competitive research
+
+| System | Verified source | What OpenSpeech can borrow |
+| --- | --- | --- |
+| Gemini TTS | [Google's speech generation guide](https://ai.google.dev/gemini-api/docs/speech-generation) describes single- and multi-speaker generation with style, accent, pace and tone instructions. | Separate delivery controls from the transcript. Start with an explicit rate control that adds no model parameters. Cloud quality is a reference track, not a local-runtime comparison. |
+| Step-Audio-TTS-3B | [Official code](https://github.com/stepfun-ai/Step-Audio) and [model card](https://huggingface.co/stepfun-ai/Step-Audio-TTS-3B). The 3B TTS release is separate from the 130B chat model; upstream lists 8 GB for TTS and requires CUDA for its reference runner. | Keep linguistic prediction, acoustic features, and waveform reconstruction separable so that fidelity can improve without scaling the entire model. Test prosody and pace separately from word error. |
+| Coda / Coda v2 | No authoritative speech model or versioned artifact verified under these names. | Don't report a comparison until the exact project, model card, and revision are known. |
+| Pocket TTS | [Kyutai's CPU implementation](https://github.com/kyutai-labs/pocket-tts) and [weight card](https://huggingface.co/kyutai/pocket-tts). The code is MIT; the model card separately lists CC BY 4.0. | Add a stock-voice CPU baseline alongside Piper and Kokoro. Measure locally instead of importing the upstream results from another machine. |
+
+Compare single-speaker English quality on the same text with the same scorer
+and loudness-matched blind listening. Compare speed, memory and startup only
+between local models on identical hardware, with matched thread budgets.
+Gemini service latency would be a separate measurement. No external speech
+samples are used as training data.
+
+## Lightweight waveform hypothesis
+
+In the matched control from [experiment 004](004-phase-b-continuation.md),
+all three HiFi-GAN generators made 3 word edits over 299 words when fed
+the same 16 recorded reference mels. Whisper made 2 edits on the raw
+recordings. Under active training, single-thread generator RTF was 1.167
+for V1, 0.178 for V2, and 0.158 for V3. These are copy-synthesis timings,
+not text-to-speech timings. Equal edit counts don't establish equal
+naturalness, and the small matched control only suggests that the V3
+text-only regression may involve the acoustic feature distribution.
+
+The first ablation matches per-bin log-mel mean and spread toward the
+recorded distribution with a bounded affine correction. The acoustic
+checkpoint is frozen. Fit used 256 training clips and 139,964 frames at
+seed 1337, with aligned durations and predicted pitch/energy. No dev or
+final recording is included. Evaluation is fully text-only and uses a
+fixed 0.5 correction strength. A checkpoint SHA-256 check prevents
+accidentally using the fitted correction with another model. The ablation
+adds at most 240 stored float coefficients and no per-frame network.
+
+```powershell
+python -m scripts.fit_mel_adapter --checkpoint checkpoints/phase-b/step-06000.pt --output checkpoints/phase-c/mel-b6000.json --clips 256 --threads 1
+python -m scripts.synthesize_prompts --checkpoint checkpoints/phase-b/step-06000.pt --system openspeech-b6000-v3-adapted --output samples/phase-c-adapter --vocoder checkpoints/hifigan/generator_v3 --vocoder-config checkpoints/hifigan/config_v3.json --mel-adapter checkpoints/phase-c/mel-b6000.json --threads 1
+```
+
+Promotion needs a matched improvement over unadapted V3, competitive
+intelligibility against V1, and a speed benefit on a quiet CPU. If the
+affine correction fails, inspect consonant errors and test a small
+time-local residual mel post-filter with held-out validation before
+considering waveform-model retraining. The sealed final prompts are not
+used for fitting, ablation, or checkpoint selection.
+
+## Explicit pace control
+
+`scripts.inference --speaking-rate 0.85` slows predicted speech durations
+before mel synthesis; `1.15` speeds them up. This is not a post-process
+resampler. Default rate 1.0 preserves the existing path, and the option
+does not imply emotion or speaker controls. Verify with listening before
+claiming equivalent quality at the extremes.
