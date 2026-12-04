@@ -69,6 +69,7 @@ def main() -> None:
         "files_mib": {"acoustic_checkpoint_with_optimizer": file_megabytes(args.checkpoint),
                       "vocoder": file_megabytes(args.vocoder)},
         "threads": args.threads, "vocoder_name": f"HiFi-GAN {vocoder.variant}",
+        "runtime_versions": {"torch": torch.__version__},
         "native_sample_rate": audio.sample_rate, "conditioning": "text only",
     })
     for prompt in load_prompts(args.prompts, args.sets):

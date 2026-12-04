@@ -10,6 +10,7 @@ waveform. Weights are read from competitors/ at the revisions in benchmarks/READ
 import argparse
 import json
 import os
+from importlib.metadata import version
 from pathlib import Path
 from time import perf_counter
 
@@ -44,7 +45,8 @@ def piper_system(quality: str, threads: int):
     graph = onnx.load(str(model)).graph
     parameters = int(sum(np.prod(t.dims) for t in graph.initializer))
     return synthesize, rate, {
-        "family": "Piper (VITS, ONNX)", "package": "piper-tts 1.8.0 (GPL-3.0-or-later)",
+        "family": "Piper (VITS, ONNX)", "package": f"piper-tts {version('piper-tts')} (GPL-3.0-or-later)",
+        "runtime_versions": {"onnxruntime": version("onnxruntime")},
         "weights": f"rhasspy/piper-voices@{PIPER_REVISION} en_US-ljspeech-{quality}",
         "artifact_sha256": {"onnx": sha256_file(model), "config": sha256_file(config)},
         "weights_license": "repository tagged MIT; dataset public domain (model card)",
@@ -77,7 +79,9 @@ def kokoro_system(voice_name: str, threads: int):
         return np.concatenate(parts)
 
     return synthesize, 24000, {
-        "family": "Kokoro (StyleTTS 2 lineage + ISTFTNet decoder)", "package": "kokoro 0.9.4 / misaki 0.9.4",
+        "family": "Kokoro (StyleTTS 2 lineage + ISTFTNet decoder)",
+        "package": f"kokoro {version('kokoro')} / misaki {version('misaki')}",
+        "runtime_versions": {"torch": torch.__version__},
         "weights": f"hexgrad/Kokoro-82M@{KOKORO_REVISION} kokoro-v1_0.pth, voice {voice_name}",
         "artifact_sha256": {"weights": sha256_file(weights), "config": sha256_file(config),
                             "voice": sha256_file(voice_path)},
