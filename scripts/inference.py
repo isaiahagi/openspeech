@@ -5,6 +5,7 @@ from pathlib import Path
 
 import torch
 
+from benchmarks.common import sha256_file
 from openspeech.audio.wav import write_wav
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
@@ -12,6 +13,7 @@ from openspeech.tokenizer import EnglishPhonemizer, SILENCE, Vocabulary
 from openspeech.tokenizer.pauses import insert_silence, punctuation_boundaries
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
+from openspeech.vocoder.mel_adapter import MelAdapter
 
 
 def prepare_input(text: str, phonemize: EnglishPhonemizer, vocabulary: Vocabulary,
@@ -37,6 +39,8 @@ def main() -> None:
     parser.add_argument("--espeak-library")
     parser.add_argument("--cpu-threads", type=int, default=8)
     parser.add_argument("--punctuation-pauses", action="store_true", help="Try learned pauses at clause boundaries")
+    parser.add_argument("--mel-adapter", type=Path)
+    parser.add_argument("--adapter-strength", type=float, default=0.5)
     args = parser.parse_args()
     if args.cpu_threads < 1:
         parser.error("--cpu-threads must be positive")
@@ -62,6 +66,9 @@ def main() -> None:
     except ValueError as error:
         parser.error(str(error))
     mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
+    if args.mel_adapter:
+        adapter = MelAdapter.load(args.mel_adapter, audio.n_mels, sha256_file(args.checkpoint), args.adapter_strength)
+        mel = adapter(mel)
     vocoder = HiFiGAN(args.vocoder_checkpoint, args.vocoder_config, audio)
     write_wav(args.output, vocoder.synthesize(mel), audio.sample_rate)
 

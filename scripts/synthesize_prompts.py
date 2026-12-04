@@ -19,6 +19,7 @@ from openspeech.tokenizer.normalize import TEXT_NORMALIZER
 from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
+from openspeech.vocoder.mel_adapter import MelAdapter
 from scripts.inference import prepare_input
 
 
@@ -34,10 +35,13 @@ def main() -> None:
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--punctuation-pauses", action="store_true")
+    parser.add_argument("--mel-adapter", type=Path)
+    parser.add_argument("--adapter-strength", type=float, default=0.5)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     started = perf_counter()
     state = load_checkpoint(args.checkpoint)
+    checkpoint_hash = sha256_file(args.checkpoint)
     audio = AudioConfig(**state["config"]["audio"])
     config = ModelConfig(**state["config"]["model"])
     vocabulary = Vocabulary(state["vocabulary"])
@@ -47,6 +51,8 @@ def main() -> None:
     updates = state.get("updates")
     del state
     vocoder = HiFiGAN(args.vocoder, args.vocoder_config, audio)
+    adapter = (MelAdapter.load(args.mel_adapter, audio.n_mels, checkpoint_hash, args.adapter_strength)
+               if args.mel_adapter else None)
     phonemize = EnglishPhonemizer(expand=True)
     load_seconds = perf_counter() - started
     acoustic = sum(p.numel() for p in model.parameters())
@@ -60,14 +66,19 @@ def main() -> None:
         frontend_end = perf_counter()
         mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
         acoustic_end = perf_counter()
+        if adapter is not None:
+            mel = adapter(mel)
+        adapter_end = perf_counter()
         wave = vocoder.synthesize(mel)
         return wave, {"frontend": frontend_end - start, "acoustic": acoustic_end - frontend_end,
-                      "vocoder": perf_counter() - acoustic_end}
+                      "mel_adapter": adapter_end - acoustic_end, "vocoder": perf_counter() - adapter_end}
 
     synthesize("Warm up the kernels before timing.")  # Identical untimed warm-up for every system.
     recorder = SynthesisRecorder(args.output, args.system, {
         "family": "OpenSpeech", "checkpoint": str(args.checkpoint), "updates": updates,
-        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "checkpoint_sha256": checkpoint_hash,
+        "mel_adapter": ({"sha256": sha256_file(args.mel_adapter), "strength": args.adapter_strength}
+                        if args.mel_adapter else None),
         "vocoder_sha256": sha256_file(args.vocoder),
         "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
