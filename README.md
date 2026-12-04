@@ -106,6 +106,11 @@ These are text-only numbers on 36 dev prompts, all measured on the same PC with 
 
 Training on the full corpus (9,803 clips, 17.5 h) also fixed the pitch overfitting seen on the one-hour subset. Pauses are still too short, and human listening ratings are pending. Details are in [003 natural speech](research/experiments/003-natural-speech.md), with earlier runs in [002](research/experiments/002-speech-quality.md) and [001](research/experiments/001-training-readiness.md).
 
+The [Phase B continuation](research/experiments/004-phase-b-continuation.md)
+also tests smaller HiFi-GAN generators. V2 made the same acoustic checkpoint
+substantially faster in a CPU pilot. The default remains V1 until the new
+quality and same-host competitor comparisons are complete.
+
 ### Specs
 
 | | |
@@ -113,7 +118,7 @@ Training on the full corpus (9,803 clips, 17.5 h) also fixed the pitch overfitti
 | Parameters | 7.12M acoustic + 13.93M HiFi-GAN V1 |
 | Sample rate | 22,050 Hz |
 | Output | 80-bin log-mel |
-| Vocoder | Optional pretrained HiFi-GAN V1 |
+| Vocoder | HiFi-GAN V1 by default; compatible upstream V2 and V3 for experiments |
 | Tested on | Ryzen 7 5700G, 16 GB RAM, Windows 11 |
 
 ### Limitations
@@ -121,7 +126,7 @@ Training on the full corpus (9,803 clips, 17.5 h) also fixed the pitch overfitti
 - Single speaker, American English only.
 - No explicit punctuation modeling. Short inputs only, no long-text segmentation.
 - Out-of-vocabulary phones throw an error.
-- Early in full-corpus training (6,304 updates). Pauses at punctuation are too short.
+- Early in full-corpus training. Pauses at punctuation are too short.
 
 ### Roadmap
 
