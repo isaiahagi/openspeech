@@ -1,7 +1,7 @@
 """OpenSpeech Playground: a minimal local web UI for a trained OpenSpeech checkpoint.
 
 Runs on 127.0.0.1 only, with the Python standard library as the web server and
-OpenSpeech's own acoustic model and the local HiFi-GAN V1 vocoder for synthesis.
+OpenSpeech's own acoustic model and a local HiFi-GAN vocoder for synthesis.
 No external TTS service is contacted. The core package is used read-only.
 
 Checkpoints are discovered by scanning --checkpoint-root on every request, so new
@@ -150,7 +150,7 @@ class Engine:
             }
             del state
             vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
-            info["vocoder"] = "HiFi-GAN V1 (LJSpeech, 22.05 kHz)"
+            info["vocoder"] = f"HiFi-GAN {vocoder.variant} (22.05 kHz)"
             info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
             if self.phonemize is None:
                 self.phonemize = EnglishPhonemizer(expand=True)

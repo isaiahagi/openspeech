@@ -5,7 +5,7 @@ text, generate speech, play it, download the WAV, and see the generation time an
 which checkpoint made it.
 
 It runs entirely on `127.0.0.1` with OpenSpeech's own acoustic model and the
-local HiFi-GAN V1 vocoder. It never calls an external TTS service. The web
+local HiFi-GAN vocoder. It never calls an external TTS service. The web
 server is the Python standard library, so no extra packages are needed. The
 playground only reads the core `openspeech` package and never changes it.
 
@@ -14,6 +14,13 @@ python -m playground.server
 ```
 
 Then open <http://127.0.0.1:7860>. The model loads on the first generation.
+
+V1 remains the default. To try the experimental V2 locally:
+
+```powershell
+python -m scripts.fetch_hifigan_v2
+python -m playground.server --vocoder checkpoints/hifigan/generator_v2 --vocoder-config checkpoints/hifigan/config_v2.json
+```
 
 ## Checkpoints
 
