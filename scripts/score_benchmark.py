@@ -21,9 +21,19 @@ import numpy as np
 import soundfile as sf
 import torch
 
+from benchmarks.common import validate_prompt_ids
+from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 from openspeech.audio.word_recognition import BENCHMARK_MODEL, BENCHMARK_REVISION, WordRecognizer
-from openspeech.data.ctc import SAMPLE_RATE, CTCAligner, phone_error_rate
+from openspeech.data.ctc import MODEL_ID, MODEL_REVISION, SAMPLE_RATE, CTCAligner, phone_error_rate
 from openspeech.tokenizer import EnglishPhonemizer
+from openspeech.tokenizer.normalize import TEXT_NORMALIZER
+
+PROTOCOL = {
+    "version": 1,
+    "words": f"{BENCHMARK_MODEL}@{BENCHMARK_REVISION}",
+    "phones": f"{MODEL_ID}@{MODEL_REVISION}",
+    "phone_reference_normalizer": TEXT_NORMALIZER,
+}
 
 
 def edits(reference: list, hypothesis: list) -> int:
@@ -47,20 +57,24 @@ def main() -> None:
     if not systems:
         raise SystemExit("No synthesis.json files found")
 
-    score_keys = ("asr_hypothesis", "word_count", "char_count", "word_edits", "char_edits",
-                  "phone_count", "phone_edits")
-    pending = {}
+    pending, fingerprints = {}, {}
     for name, summary in systems.items():
+        validate_prompt_ids(summary["items"])
         cache = args.benchmark / name / "scores.json"
-        cached = json.loads(cache.read_text(encoding="utf-8")) if cache.is_file() else {}
-        if all(item["id"] in cached for item in summary["items"]):
-            for item in summary["items"]:
-                item.update(cached[item["id"]])
-        else:
-            pending[name] = summary
-    recognizer = WordRecognizer(args.word_model_cache, BENCHMARK_MODEL, BENCHMARK_REVISION) if pending else None
-    for name, summary in pending.items():
+        cached = load_scores(cache, PROTOCOL)
+        fingerprints[name] = {}
         for item in summary["items"]:
+            key = item["id"]
+            inputs = score_input(item, args.benchmark / name / "raw" / f"{key}.wav")
+            fingerprints[name][key] = inputs
+            scores = cached_score(cached.get(key), inputs)
+            if scores is None:
+                pending.setdefault(name, []).append(item)
+            else:
+                item.update(scores)
+    recognizer = WordRecognizer(args.word_model_cache, BENCHMARK_MODEL, BENCHMARK_REVISION) if pending else None
+    for name, items in pending.items():
+        for item in items:
             wave = load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")
             hypothesis, _, _ = recognizer.score(wave, item["text"])
             ref_words = recognizer.normalize(item["text"]).split()
@@ -74,17 +88,18 @@ def main() -> None:
     del recognizer
     gc.collect()
 
-    phonemize = EnglishPhonemizer(expand=True)
+    phonemize = EnglishPhonemizer(expand=True) if pending else None
     aligner = CTCAligner(Path("cache/ctc")) if pending else None
-    for name, summary in pending.items():
-        for item in summary["items"]:
+    for name, items in pending.items():
+        for item in items:
             expected = [aligner.vocabulary[p] for p in phonemize(item["text"]) if p in aligner.vocabulary]
             observed = aligner.greedy_phones(aligner.emissions(load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")))
             item.update(phone_count=len(expected), phone_edits=edits(expected, observed))
         print(f"PER pass: {name}", flush=True)
-        (args.benchmark / name / "scores.json").write_text(json.dumps(
-            {item["id"]: {k: item[k] for k in score_keys} for item in summary["items"]}, indent=1) + "\n",
-            encoding="utf-8")
+        write_scores(args.benchmark / name / "scores.json", PROTOCOL, {
+            item["id"]: {"inputs": fingerprints[name][item["id"]], "scores": {k: item[k] for k in SCORE_KEYS}}
+            for item in systems[name]["items"]
+        })
     del aligner
     gc.collect()
 
@@ -120,8 +135,8 @@ def main() -> None:
                 "char_edits", "phone_count", "phone_edits", "seconds", "synthesis_seconds", "rtf", "peak",
                 "rms", "clipped_fraction", "leading_silence_s", "trailing_silence_s", "longest_pause_s")}})
     (args.benchmark / "results.json").write_text(json.dumps(
-        {"recognizers": {"words": f"{BENCHMARK_MODEL}@{BENCHMARK_REVISION}",
-                         "phones": "facebook/wav2vec2-lv-60-espeak-cv-ft@ae45363b"},
+         {"recognizers": {"words": PROTOCOL["words"], "phones": PROTOCOL["phones"]},
+          "scoring_protocol": PROTOCOL,
          "systems": table}, indent=2) + "\n", encoding="utf-8")
     with (args.benchmark / "results.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))

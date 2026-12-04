@@ -6,6 +6,7 @@ import numpy as np
 import soundfile as sf
 
 from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
+from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 
 
 class BenchmarkLabelTests(unittest.TestCase):
@@ -31,3 +32,22 @@ class RecorderTests(unittest.TestCase):
             recorder.add(prompt, wave, 22050, 0.1)
             restored, _ = sf.read(recorder.root / "raw/dev-01.wav", dtype="float32")
             np.testing.assert_array_equal(restored, wave)
+
+
+class ScoreCacheTests(unittest.TestCase):
+    def test_cache_binds_wave_bytes_text_and_protocol(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            wave, cache = root / "sample.wav", root / "scores.json"
+            wave.write_bytes(b"original")
+            inputs = score_input({"text": "hello"}, wave)
+            scores = {key: 0 for key in SCORE_KEYS} | {"asr_hypothesis": "hello"}
+            write_scores(cache, {"version": 1}, {"one": {"inputs": inputs, "scores": scores}})
+            entry = load_scores(cache, {"version": 1})["one"]
+            self.assertEqual(cached_score(entry, inputs), scores)
+            self.assertIsNone(cached_score(entry, score_input({"text": "bye"}, wave)))
+            wave.write_bytes(b"replacement")
+            self.assertIsNone(cached_score(entry, score_input({"text": "hello"}, wave)))
+            self.assertEqual(load_scores(cache, {"version": 2}), {})
+            cache.write_text("{", encoding="utf-8")
+            self.assertEqual(load_scores(cache, {"version": 1}), {})
