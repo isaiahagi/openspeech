@@ -69,6 +69,7 @@ def train(args: argparse.Namespace) -> None:
     current = 0
     guard = MemoryGuard(args.min_available_mib, 2500, max_wait_seconds=args.pressure_wait)
     started = perf_counter()
+    deadline = started + args.max_seconds
     if args.resume:
         state = load_checkpoint(args.resume)
         if state.get("kind") != "quality" or any(state.get(k) != v for k, v in provenance.items()):
@@ -139,7 +140,7 @@ def train(args: argparse.Namespace) -> None:
     frames_seen = 0
     model.train()
     while current < args.steps:
-        if perf_counter() - started >= args.max_seconds:
+        if perf_counter() >= deadline:
             stop_reason = "session time limit"
         elif (violation := guard.process_violation()) is not None:
             stop_reason = violation
@@ -147,7 +148,7 @@ def train(args: argparse.Namespace) -> None:
             if norms:
                 checkpoint()  # Persist progress before waiting, so a hard OOM cannot lose it.
             telemetry.write(event="pressure", updates=current, **guard.snapshot())
-            stop_reason = guard.wait_for_recovery() or stop_reason
+            stop_reason = guard.wait_for_recovery(deadline=deadline) or stop_reason
             telemetry.write(event="pressure_end", updates=current, stopped=stop_reason != "target reached",
                             **guard.snapshot())
             model.train()
