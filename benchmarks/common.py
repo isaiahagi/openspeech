@@ -10,7 +10,7 @@ Every synthesizer writes the same layout so one scorer can compare systems:
 import json
 import platform
 import time
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 import psutil
@@ -25,7 +25,22 @@ def load_prompts(path: Path, sets: list[str]) -> list[dict]:
     chosen = [p for p in prompts if p["set"] in sets]
     if not chosen:
         raise ValueError(f"No prompts in sets {sets}")
+    validate_prompt_ids(chosen)
     return chosen
+
+
+def safe_label(value: str) -> str:
+    if not value or not value[0].isalnum() or not all(
+        char.isascii() and (char.isalnum() or char in "-_.") for char in value
+    ) or value.endswith(".") or PureWindowsPath(value).is_reserved():
+        raise ValueError(f"Invalid benchmark label: {value!r}")
+    return value
+
+
+def validate_prompt_ids(items: list[dict]) -> None:
+    ids = [safe_label(item["id"]).casefold() for item in items]
+    if len(ids) != len(set(ids)):
+        raise ValueError("Duplicate prompt IDs")
 
 
 def normalize_for_listening(wave: np.ndarray) -> np.ndarray:
@@ -79,7 +94,7 @@ class SynthesisRecorder:
     """Writes raw/normalized WAVs and per-prompt timing, then a synthesis.json summary."""
 
     def __init__(self, output: Path, system: str, provenance: dict):
-        self.root = Path(output) / system
+        self.root = Path(output) / safe_label(system)
         if self.root.exists():
             raise FileExistsError(f"{self.root} exists; use a new benchmark directory")
         (self.root / "raw").mkdir(parents=True)
@@ -91,11 +106,12 @@ class SynthesisRecorder:
         self.started = time.perf_counter()
 
     def add(self, prompt: dict, wave: np.ndarray, rate: int, seconds: float) -> None:
+        prompt_id = safe_label(prompt["id"])
         wave = np.asarray(wave, dtype=np.float32).reshape(-1)
         if not wave.size or not np.isfinite(wave).all():
             raise ValueError(f"{self.system} returned invalid audio for {prompt['id']}")
-        sf.write(self.root / "raw" / f"{prompt['id']}.wav", np.clip(wave, -1, 1), rate, subtype="FLOAT")
-        sf.write(self.root / "normalized" / f"{prompt['id']}.wav", normalize_for_listening(wave), rate,
+        sf.write(self.root / "raw" / f"{prompt_id}.wav", np.clip(wave, -1, 1), rate, subtype="FLOAT")
+        sf.write(self.root / "normalized" / f"{prompt_id}.wav", normalize_for_listening(wave), rate,
                  subtype="PCM_16")
         stats = audio_stats(wave, rate)
         self.items.append({"id": prompt["id"], "set": prompt["set"], "category": prompt["category"],
