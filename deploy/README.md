@@ -1,5 +1,24 @@
 # Deploying the OpenSpeech Playground to a Hugging Face Space
 
+GitHub remains the source for code, training recipes and issues. A Hugging
+Face **model repository**, separate from the **Space**, is the place for a
+released OpenSpeech acoustic checkpoint. The Space is for the interactive demo.
+
+Before publishing a model:
+
+1. Select the candidate on dev data, then run the sealed final evaluation
+   once. Report intelligibility and latency separately from any human ratings.
+2. Export only the selected inference checkpoint with
+   `python -m scripts.export_inference_checkpoint`. Record its SHA-256, the
+   source commit, update number, and data/split provenance in the model card.
+3. Publish the acoustic artifact and its usage instructions only after
+   confirming the license that applies to the artifact. Do not bundle
+   third-party vocoder weights without confirmed permission to redistribute.
+4. Link the Hugging Face model card to the GitHub tag and link GitHub back to
+   that model revision. Keep optimizer state, training caches and raw logs local.
+
+## Space files
+
 `deploy/huggingface-space/` is everything a Hugging Face Docker Space needs:
 
 | File | What it is |
