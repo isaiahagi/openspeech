@@ -6,6 +6,7 @@ import numpy as np
 import soundfile as sf
 
 from benchmarks.common import SynthesisRecorder, safe_label, validate_prompt_ids
+from benchmarks.paired import METRICS, paired_deltas
 from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
 
 
@@ -51,3 +52,22 @@ class ScoreCacheTests(unittest.TestCase):
             self.assertEqual(load_scores(cache, {"version": 2}), {})
             cache.write_text("{", encoding="utf-8")
             self.assertEqual(load_scores(cache, {"version": 1}), {})
+
+
+class PairedTests(unittest.TestCase):
+    def test_paired_effect_and_prompt_identity(self):
+        def row(key, edits, count):
+            fields = {name: value for error_key, count_key in METRICS.values()
+                      for name, value in ((error_key, edits), (count_key, count))}
+            return {"id": key, "text": key, "set": "dev", "category": "short", **fields}
+
+        baseline = [row("a", 1, 2), row("b", 3, 6)]
+        candidate = [row("b", 0, 6), row("a", 0, 2)]
+        wer = paired_deltas(baseline, candidate, draws=100, seed=42)["wer"]
+        self.assertEqual(wer["delta"], -0.5)
+        self.assertEqual(wer["interval_95"], [-0.5, -0.5])
+        with self.assertRaisesRegex(ValueError, "identical prompt IDs"):
+            paired_deltas(baseline, candidate[:1], draws=100, seed=42)
+        candidate[0]["text"] = "different"
+        with self.assertRaisesRegex(ValueError, "metadata differs"):
+            paired_deltas(baseline, candidate, draws=100, seed=42)
