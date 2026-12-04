@@ -2,6 +2,7 @@ import unittest
 
 from openspeech.tokenizer import SILENCE, EnglishPhonemizer, Vocabulary
 from openspeech.tokenizer.pauses import insert_silence, punctuation_boundaries
+from scripts.audit_dev_pauses import aligned_pauses
 from scripts.inference import prepare_input
 
 
@@ -26,3 +27,7 @@ class PunctuationPausesTests(unittest.TestCase):
 
     def test_only_utterance_boundary_for_dotted_title_and_decimal(self):
         self.assertEqual(punctuation_boundaries("Dr. Lee paid $37.50.", lambda _: ["a"], ["a"]), [])
+
+    def test_alignments_ignore_leading_and_trailing_silence(self):
+        phones = [SILENCE, "a", SILENCE, SILENCE, "b", SILENCE]
+        self.assertEqual(aligned_pauses(phones, [3, 8, 2, 4, 7, 3]), {1: 6})
