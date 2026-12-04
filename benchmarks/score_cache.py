@@ -4,8 +4,8 @@ from tempfile import NamedTemporaryFile
 
 from benchmarks.common import sha256_file
 
-SCORE_KEYS = ("asr_hypothesis", "word_count", "char_count", "word_edits", "char_edits",
-              "phone_count", "phone_edits")
+WORD_KEYS = ("asr_hypothesis", "word_count", "char_count", "word_edits", "char_edits")
+SCORE_KEYS = (*WORD_KEYS, "phone_count", "phone_edits")
 
 
 def score_input(item: dict, wave: Path) -> dict:
@@ -23,17 +23,17 @@ def load_scores(path: Path, protocol: dict) -> dict:
     return entries if isinstance(entries, dict) else {}
 
 
-def cached_score(entry: dict | None, inputs: dict) -> dict | None:
+def cached_score(entry: dict | None, inputs: dict, keys: tuple[str, ...] = SCORE_KEYS) -> dict | None:
     if not isinstance(entry, dict) or entry.get("inputs") != inputs:
         return None
     scores = entry.get("scores")
-    if not isinstance(scores, dict) or not all(key in scores for key in SCORE_KEYS):
+    if not isinstance(scores, dict) or not all(key in scores for key in keys):
         return None
     if not isinstance(scores["asr_hypothesis"], str) or any(
-        type(scores[key]) is not int or scores[key] < 0 for key in SCORE_KEYS[1:]
+        type(scores[key]) is not int or scores[key] < 0 for key in keys[1:]
     ):
         return None
-    return {key: scores[key] for key in SCORE_KEYS}
+    return {key: scores[key] for key in keys}
 
 
 def write_scores(path: Path, protocol: dict, entries: dict) -> None:

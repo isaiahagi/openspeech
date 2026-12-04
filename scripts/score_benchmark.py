@@ -22,7 +22,7 @@ import soundfile as sf
 import torch
 
 from benchmarks.common import validate_prompt_ids
-from benchmarks.score_cache import SCORE_KEYS, cached_score, load_scores, score_input, write_scores
+from benchmarks.score_cache import SCORE_KEYS, WORD_KEYS, cached_score, load_scores, score_input, write_scores
 from openspeech.audio.word_recognition import BENCHMARK_MODEL, BENCHMARK_REVISION, WordRecognizer
 from openspeech.data.ctc import MODEL_ID, MODEL_REVISION, SAMPLE_RATE, CTCAligner, phone_error_rate
 from openspeech.tokenizer import EnglishPhonemizer
@@ -53,6 +53,7 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--word-model-cache", type=Path, default=Path("cache/whisper"))
     parser.add_argument("--phone-model-cache", type=Path, default=Path("cache/ctc"))
+    parser.add_argument("--words-only", action="store_true", help="Skip the phone recognizer and omit PER")
     args = parser.parse_args()
     if args.threads < 1:
         parser.error("--threads must be positive")
@@ -62,19 +63,25 @@ def main() -> None:
     if not systems:
         raise SystemExit("No synthesis.json files found")
 
+    protocol = PROTOCOL if not args.words_only else PROTOCOL | {"phones": None, "phone_reference_normalizer": None}
+    score_keys = WORD_KEYS if args.words_only else SCORE_KEYS
+    cache_name = "word-scores.json" if args.words_only else "scores.json"
+    report_prefix = "word-" if args.words_only else ""
     pending, fingerprints = {}, {}
     for name, summary in systems.items():
         if not summary["items"]:
             parser.error(f"{name} has no synthesized prompts")
         validate_prompt_ids(summary["items"])
-        cache = args.benchmark / name / "scores.json"
-        cached = load_scores(cache, PROTOCOL)
+        cached = load_scores(args.benchmark / name / cache_name, protocol)
+        full_cache = load_scores(args.benchmark / name / "scores.json", PROTOCOL) if args.words_only else {}
         fingerprints[name] = {}
         for item in summary["items"]:
             key = item["id"]
             inputs = score_input(item, args.benchmark / name / "raw" / f"{key}.wav")
             fingerprints[name][key] = inputs
-            scores = cached_score(cached.get(key), inputs)
+            scores = cached_score(cached.get(key), inputs, score_keys)
+            if scores is None and args.words_only:
+                scores = cached_score(full_cache.get(key), inputs, score_keys)
             if scores is None:
                 pending.setdefault(name, []).append(item)
             else:
@@ -95,20 +102,22 @@ def main() -> None:
     del recognizer
     gc.collect()
 
-    phonemize = EnglishPhonemizer(expand=True) if pending else None
-    aligner = CTCAligner(args.phone_model_cache) if pending else None
-    for name, items in pending.items():
-        for item in items:
-            expected = [aligner.vocabulary[p] for p in phonemize(item["text"]) if p in aligner.vocabulary]
-            observed = aligner.greedy_phones(aligner.emissions(load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")))
-            item.update(phone_count=len(expected), phone_edits=edits(expected, observed))
-        print(f"PER pass: {name}", flush=True)
-        write_scores(args.benchmark / name / "scores.json", PROTOCOL, {
-            item["id"]: {"inputs": fingerprints[name][item["id"]], "scores": {k: item[k] for k in SCORE_KEYS}}
+    if pending and not args.words_only:
+        phonemize = EnglishPhonemizer(expand=True)
+        aligner = CTCAligner(args.phone_model_cache)
+        for name, items in pending.items():
+            for item in items:
+                expected = [aligner.vocabulary[p] for p in phonemize(item["text"]) if p in aligner.vocabulary]
+                observed = aligner.greedy_phones(aligner.emissions(load_16k(args.benchmark / name / "raw" / f"{item['id']}.wav")))
+                item.update(phone_count=len(expected), phone_edits=edits(expected, observed))
+            print(f"PER pass: {name}", flush=True)
+        del aligner
+        gc.collect()
+    for name in pending:
+        write_scores(args.benchmark / name / cache_name, protocol, {
+            item["id"]: {"inputs": fingerprints[name][item["id"]], "scores": {k: item[k] for k in score_keys}}
             for item in systems[name]["items"]
         })
-    del aligner
-    gc.collect()
 
     rows, table = [], []
     for name, summary in systems.items():
@@ -122,7 +131,7 @@ def main() -> None:
                 "prompts": len(items),
                 "wer": total("word_edits") / total("word_count"),
                 "cer": total("char_edits") / total("char_count"),
-                "per": total("phone_edits") / total("phone_count"),
+                "per": total("phone_edits") / total("phone_count") if not args.words_only and total("phone_count") else None,
                 "aggregate_rtf": total("synthesis_seconds") / total("seconds"),
                 "mean_peak": float(np.mean([i["peak"] for i in items])),
                 "mean_rms": float(np.mean([i["rms"] for i in items])),
@@ -137,19 +146,19 @@ def main() -> None:
             result[key] = summary.get(key)
         table.append(result)
         for item in summary["items"]:
-            rows.append({"system": name, **{k: item[k] for k in (
+            rows.append({"system": name, **{k: item.get(k) for k in (
                 "id", "set", "category", "text", "asr_hypothesis", "word_count", "word_edits", "char_count",
                 "char_edits", "phone_count", "phone_edits", "seconds", "synthesis_seconds", "rtf", "peak",
                 "rms", "clipped_fraction", "leading_silence_s", "trailing_silence_s", "longest_pause_s")}})
-    (args.benchmark / "results.json").write_text(json.dumps(
-         {"recognizers": {"words": PROTOCOL["words"], "phones": PROTOCOL["phones"]},
-          "scoring_protocol": PROTOCOL,
+    (args.benchmark / f"{report_prefix}results.json").write_text(json.dumps(
+         {"recognizers": {"words": protocol["words"], "phones": protocol["phones"]},
+          "scoring_protocol": protocol,
          "systems": table}, indent=2) + "\n", encoding="utf-8")
-    with (args.benchmark / "results.csv").open("w", newline="", encoding="utf-8") as stream:
+    with (args.benchmark / f"{report_prefix}results.csv").open("w", newline="", encoding="utf-8") as stream:
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
-    with (args.benchmark / "summary.csv").open("w", newline="", encoding="utf-8") as stream:
+    with (args.benchmark / f"{report_prefix}summary.csv").open("w", newline="", encoding="utf-8") as stream:
         fields = ["system", "set", "prompts", "wer", "cer", "per", "aggregate_rtf", "peak_process_ram_mib",
                   "total_parameters", "acoustic_parameters", "deployable_fp32_weights_mib", "native_sample_rate"]
         writer = csv.DictWriter(stream, fieldnames=fields)
@@ -160,7 +169,8 @@ def main() -> None:
                     "prompts", "wer", "cer", "per", "aggregate_rtf")}, **{k: result[k] for k in fields[7:]}})
     for result in table:
         a = result["all"]
-        print(f"{result['system']:28s} WER {a['wer']:.1%}  CER {a['cer']:.1%}  PER {a['per']:.1%}  "
+        per = f"{a['per']:.1%}" if a["per"] is not None else "n/a"
+        print(f"{result['system']:28s} WER {a['wer']:.1%}  CER {a['cer']:.1%}  PER {per}  "
               f"RTF {a['aggregate_rtf']:.3f}  RAM {result['peak_process_ram_mib']:.0f} MiB")
 
 

@@ -81,6 +81,17 @@ class ScoreCacheTests(unittest.TestCase):
                 summary = next(csv.DictReader(stream))
                 self.assertEqual(float(summary["wer"]), 0.5)
                 self.assertEqual(float(summary["aggregate_rtf"]), 2.0)
+            with (
+                patch("sys.argv", ["score_benchmark", str(root), "--threads", "1", "--words-only"]),
+                patch.object(score_benchmark, "WordRecognizer", side_effect=AssertionError("loaded ASR")),
+                patch.object(score_benchmark, "CTCAligner", side_effect=AssertionError("loaded CTC")),
+                redirect_stdout(StringIO()),
+            ):
+                score_benchmark.main()
+            with (root / "word-summary.csv").open(newline="", encoding="utf-8") as stream:
+                summary = next(csv.DictReader(stream))
+                self.assertEqual(float(summary["wer"]), 0.5)
+                self.assertEqual(summary["per"], "")
 
 
 class PairedTests(unittest.TestCase):

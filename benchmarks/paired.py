@@ -23,6 +23,8 @@ def paired_deltas(reference: list[dict], candidate: list[dict], *, draws: int, s
     samples = rng.integers(0, len(reference), size=(draws, len(reference)))
     result = {}
     for metric, (errors, count) in METRICS.items():
+        if metric == "per" and all(row.get(count) in (None, "") for row in reference + matched):
+            continue
         sizes = np.array([int(row[count]) for row in reference])
         if sizes.tolist() != [int(row[count]) for row in matched] or np.any(sizes < 0) or not sizes.sum():
             raise ValueError(f"Invalid or incompatible {count} denominators")
