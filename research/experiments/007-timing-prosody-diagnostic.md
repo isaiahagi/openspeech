@@ -55,12 +55,31 @@ predicted-duration/prosody path with the same aligned silence tokens.
 Original audio provides recognizer context, not a correction to
 subtract from synthetic WER.
 
-## Next gate
+## Replication: 48 different dev recordings
 
-Replicate on 48 disjoint dev recordings before changing the training
-recipe. If the combined improvement repeats, test a small coupled
-duration/pitch conditioning change against the existing model on unseen
-text, then check phrasing in blind listening. If it doesn't repeat,
-audit the text frontend and the distribution of errors by utterance
-length before changing the architecture. The final test split and
-the official Arena remain untouched.
+Seed 2026 selected 48 other validation clips after excluding every
+clip in the first experiment. All conditions covered the same 763
+normalized reference words, with the same checkpoint and recognizer.
+
+| Condition | Word edits | WER |
+| --- | ---: | ---: |
+| Text only | 61 | 8.0% |
+| Aligned silence tokens, predicted durations and prosody | 50 | 6.6% |
+| Recorded durations, predicted prosody | 41 | 5.4% |
+| Predicted durations, recorded prosody | 49 | 6.4% |
+| Recorded durations and prosody | 39 | 5.1% |
+
+On the same phone grid, recorded durations lowered WER by 1.18 points
+(clip-bootstrap 95% interval −3.29 to +0.85) and replacing both by
+1.44 points (−3.48 to +0.42). Recorded prosody alone changed just one
+word edit. The estimated benefit was concentrated in timing on this
+sample, but the intervals include zero and the first run's timing-only
+point estimate went the other way. The aligned silence tokens also
+helped on the larger sample by point estimate but are not available
+from text at inference.
+
+This supports testing duration and phrase-break prediction first,
+while keeping the existing coupled pitch/energy conditioning and
+checking whether any text-only change actually improves speech.
+No architecture or default changed. The final test split and the
+official Arena remain untouched.
