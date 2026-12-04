@@ -263,6 +263,14 @@ def main() -> None:
     args = parser.parse_args()
     if args.interval < 1 or (args.clips is not None and not 1 <= args.clips <= 20):
         parser.error("Use a positive checkpoint interval and at most 20 clips for diagnostic training")
+    if args.log_every < 1 or args.warmup < 1 or (args.batch_frames is not None and args.batch_frames < 1):
+        parser.error("--log-every, --warmup and --batch-frames must be positive")
+    if args.lr_schedule == "cosine" and (args.lr_total <= args.warmup or not 0 <= args.lr_floor <= 1):
+        parser.error("Cosine decay requires --lr-total above --warmup and --lr-floor between 0 and 1")
+    if min(args.milestones, default=1) < 1:
+        parser.error("--milestones must be positive")
+    if args.min_available_mib < 1 or args.pressure_wait < 0:
+        parser.error("--min-available-mib must be positive and --pressure-wait cannot be negative")
     if args.resume and args.init_from:
         parser.error("--init-from starts a new run; it cannot be combined with --resume")
     train(args)
