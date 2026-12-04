@@ -10,12 +10,13 @@ waveform. Weights are read from competitors/ at the revisions in benchmarks/READ
 import argparse
 import json
 import os
+from importlib.metadata import version
 from pathlib import Path
 from time import perf_counter
 
 import numpy as np
 
-from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts
+from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, sha256_file
 
 ROOT = Path("competitors")
 PIPER_REVISION = "670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05"
@@ -25,14 +26,16 @@ KOKORO_REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 def piper_system(quality: str, threads: int):
     import onnxruntime
     from piper import PiperVoice
+    from piper.config import PiperConfig
 
     model = ROOT / "piper" / f"en_US-ljspeech-{quality}.onnx"
-    voice = PiperVoice.load(model, model.with_suffix(".onnx.json"))
+    config = model.with_suffix(".onnx.json")
+    voice_config = PiperConfig.from_dict(json.loads(config.read_text(encoding="utf-8")))
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
     options.inter_op_num_threads = 1
-    voice.session = onnxruntime.InferenceSession(str(model), sess_options=options,
-                                                 providers=["CPUExecutionProvider"])
+    session = onnxruntime.InferenceSession(str(model), sess_options=options, providers=["CPUExecutionProvider"])
+    voice = PiperVoice(session=session, config=voice_config)
     rate = voice.config.sample_rate
 
     def synthesize(text: str) -> np.ndarray:
@@ -42,8 +45,10 @@ def piper_system(quality: str, threads: int):
     graph = onnx.load(str(model)).graph
     parameters = int(sum(np.prod(t.dims) for t in graph.initializer))
     return synthesize, rate, {
-        "family": "Piper (VITS, ONNX)", "package": "piper-tts 1.8.0 (GPL-3.0-or-later)",
+        "family": "Piper (VITS, ONNX)", "package": f"piper-tts {version('piper-tts')} (GPL-3.0-or-later)",
+        "runtime_versions": {"onnxruntime": version("onnxruntime")},
         "weights": f"rhasspy/piper-voices@{PIPER_REVISION} en_US-ljspeech-{quality}",
+        "artifact_sha256": {"onnx": sha256_file(model), "config": sha256_file(config)},
         "weights_license": "repository tagged MIT; dataset public domain (model card)",
         "training_data": "LJSpeech (same speaker as OpenSpeech)",
         "total_parameters": parameters, "acoustic_parameters": None,
@@ -59,10 +64,12 @@ def kokoro_system(voice_name: str, threads: int):
 
     torch.set_num_threads(threads)
     weights = ROOT / "kokoro" / "kokoro-v1_0.pth"
-    model = KModel(repo_id="hexgrad/Kokoro-82M", config=str(ROOT / "kokoro" / "config.json"),
+    config = ROOT / "kokoro" / "config.json"
+    voice_path = ROOT / "kokoro" / "voices" / f"{voice_name}.pt"
+    model = KModel(repo_id="hexgrad/Kokoro-82M", config=str(config),
                    model=str(weights)).eval()
     pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M", model=model)
-    voice = pipeline.load_voice(str(ROOT / "kokoro" / "voices" / f"{voice_name}.pt"))
+    voice = pipeline.load_voice(str(voice_path))
     parameters = sum(p.numel() for p in model.parameters())
 
     def synthesize(text: str) -> np.ndarray:
@@ -72,8 +79,12 @@ def kokoro_system(voice_name: str, threads: int):
         return np.concatenate(parts)
 
     return synthesize, 24000, {
-        "family": "Kokoro (StyleTTS 2 lineage + ISTFTNet decoder)", "package": "kokoro 0.9.4 / misaki 0.9.4",
+        "family": "Kokoro (StyleTTS 2 lineage + ISTFTNet decoder)",
+        "package": f"kokoro {version('kokoro')} / misaki {version('misaki')}",
+        "runtime_versions": {"torch": torch.__version__},
         "weights": f"hexgrad/Kokoro-82M@{KOKORO_REVISION} kokoro-v1_0.pth, voice {voice_name}",
+        "artifact_sha256": {"weights": sha256_file(weights), "config": sha256_file(config),
+                            "voice": sha256_file(voice_path)},
         "weights_license": "Apache-2.0", "training_data": "a few hundred hours, mixed sources (model card)",
         "total_parameters": parameters, "acoustic_parameters": None,
         "parameter_note": "decoder-integrated; no separate vocoder; counted from loaded PyTorch modules",

@@ -10,14 +10,13 @@ import argparse
 import json
 import random
 import secrets
-import shutil
 from pathlib import Path
 
 import librosa
 import numpy as np
 import soundfile as sf
 
-from benchmarks.common import normalize_for_listening
+from benchmarks.common import normalize_for_listening, safe_label, validate_prompt_ids
 
 RATE = 22050
 DIMENSIONS = ["naturalness", "clarity", "pronunciation", "rhythm", "overall"]
@@ -43,7 +42,7 @@ Use headphones in a quiet room, listen to each clip at least once in full, and r
 <li><b>Pronunciation</b>: words and sounds are said correctly.</li>
 <li><b>Rhythm</b>: timing, pauses and emphasis sound appropriate.</li>
 <li><b>Overall</b>: your overall preference for this clip.</li></ul>
-<p><label>Listener ID (initials or a nickname, no personal data): <input id="who" maxlength="24"></label></p>
+<p><label>Listener ID (choose a made-up code, not your name): <input id="who" maxlength="24"></label></p>
 <button onclick="start()">Start</button></div>
 <div id="trial" class="card" hidden></div>
 <div id="done" class="card" hidden><p>Thank you. Download your ratings and return the file to the organizer.</p>
@@ -57,11 +56,11 @@ function start(){who=document.getElementById("who").value.trim();if(!who){alert(
  const r=seeded(who);order=TRIALS.map((t,i)=>[r(),i]).sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
  document.getElementById("intro").hidden=true;show();}
 function show(){const t=TRIALS[order[index]],el=document.getElementById("trial");el.hidden=false;
- el.innerHTML=`<p class="muted">Clip ${index+1} of ${TRIALS.length}</p><p class="text">“${t.text}”</p>
+  el.innerHTML=`<p class="muted">Clip ${index+1} of ${TRIALS.length}</p><p class="text"></p>
  <audio controls preload="auto" src="audio/${t.token}.wav" style="width:100%"></audio>`+
  DIMS.map(d=>`<div class="row"><span class="l">${d[0].toUpperCase()+d.slice(1)}</span>`+[1,2,3,4,5].map(v=>
  `<label><input type="radio" name="${d}" value="${v}">${v}</label>`).join("")+`</div>`).join("")+
- `<p><button onclick="next()">Next</button></p>`;}
+  `<p><button onclick="next()">Next</button></p>`;el.querySelector(".text").textContent=`“${t.text}”`;}
 function next(){const t=TRIALS[order[index]],a={token:t.token,position:index};
  for(const d of DIMS){const v=document.querySelector(`input[name=${d}]:checked`);if(!v){alert("Rate every scale");return;}a[d]=+v.value;}
  answers.push(a);index++;if(index<TRIALS.length)show();else{document.getElementById("trial").hidden=true;document.getElementById("done").hidden=false;}}
@@ -82,12 +81,23 @@ def main() -> None:
     args = parser.parse_args()
     if args.output.exists():
         raise SystemExit(f"{args.output} exists")
+    if len({safe_label(system).casefold() for system in args.systems}) != len(args.systems):
+        parser.error("System labels must be distinct")
+    if args.prompts:
+        validate_prompt_ids([{"id": key} for key in args.prompts])
     rng = random.Random(args.seed)
-    (args.output / "kit" / "audio").mkdir(parents=True)
     trials, key = [], {}
+    expected = None
     for system in args.systems:
         summary = json.loads((args.benchmark / system / "synthesis.json").read_text(encoding="utf-8"))
         chosen = [i for i in summary["items"] if (i["id"] in args.prompts if args.prompts else i["set"] == "showcase")]
+        validate_prompt_ids(chosen)
+        prompts = {item["id"]: (item["text"], item["set"], item["category"]) for item in chosen}
+        if not prompts or (args.prompts and set(prompts) != set(args.prompts)):
+            parser.error(f"{system} does not cover the requested listening prompts")
+        if expected is not None and prompts != expected:
+            parser.error(f"{system} uses different listening prompts")
+        expected = prompts
         for item in chosen:
             wave, rate = sf.read(args.benchmark / system / "raw" / f"{item['id']}.wav", dtype="float32")
             trials.append((system, item["id"], item["text"], wave, rate))
@@ -97,6 +107,7 @@ def main() -> None:
             wave, rate = sf.read(args.anchors / "wavs" / f"{clip}.wav", dtype="float32")
             trials.append(("human-reference-ljspeech", clip, texts[clip], wave, rate))
     rng.shuffle(trials)
+    (args.output / "kit" / "audio").mkdir(parents=True)
     entries = []
     for system, prompt, text, wave, rate in trials:
         token = secrets.token_hex(6)
@@ -107,7 +118,8 @@ def main() -> None:
         entries.append({"token": token, "text": text})
         key[token] = {"system": system, "prompt": prompt}
     kit_id = secrets.token_hex(4)
-    page = (PAGE.replace("__TRIALS__", json.dumps(entries)).replace("__DIMS__", json.dumps(DIMENSIONS))
+    trial_json = json.dumps(entries).replace("<", "\\u003c")
+    page = (PAGE.replace("__TRIALS__", trial_json).replace("__DIMS__", json.dumps(DIMENSIONS))
             .replace("__KIT__", kit_id))
     (args.output / "kit" / "index.html").write_text(page, encoding="utf-8")
     (args.output / "key.json").write_text(json.dumps({"kit": kit_id, "seed": args.seed, "sample_rate": RATE,

@@ -8,7 +8,7 @@
 | Status | Experimental research implementation. See the [natural-speech log](research/experiments/003-natural-speech.md) for measured results |
 | Acoustic architecture | FastSpeech 2-inspired encoder/decoder with duration, frame pitch, voicing and energy predictors (unchanged since 0.1.x) |
 | Acoustic parameters | 7,124,436 with the 56-entry vocabulary; `7,110,100 + 256 × V` for vocabulary size `V` |
-| Vocoder | Pretrained HiFi-GAN V1 (LJSpeech, upstream jik876), 13,926,017 parameters, supplied separately |
+| Vocoder | Pretrained HiFi-GAN V1 (LJSpeech, upstream jik876), 13,926,017 parameters, supplied separately; experimental V2/V3 adapters |
 | Full pipeline | 21,050,453 parameters, 80.3 MiB of fp32 weights |
 | Input | American English text with rule-based expansion (`openspeech-en-expand/v1`), converted to unstressed eSpeak NG IPA phones |
 | Acoustic output | 80-bin natural-log mel magnitude, 256-sample hop at 22,050 Hz |
@@ -59,10 +59,10 @@ phones). On 36 development prompts:
 | Kokoro-82M (af_heart) | 2.6% | 1.1% | 8.0% | 0.378 | 1,407 MiB |
 
 - On these prompts, Phase B's automated intelligibility is level with the
-  competitors'. That is parity, not superiority: the gaps are a few words out
-  of about 290, and the same prompts also chose the checkpoint. Its lower PER
-  reflects training on the scorer's eSpeak phones; it does not mean better
-  pronunciation.
+  competitors'. The gaps are a few edits over 351 Whisper-normalized
+  reference words, and the same prompts also chose the checkpoint. This
+  does not establish equivalence or superiority. Its lower PER reflects
+  training on the scorer's eSpeak phones; it does not mean better pronunciation.
 - On the 273 held-out dev recordings (Whisper tiny.en), Phase B @6,000 scored
   9.1% WER and 4.6% PER, against 10.8% and 5.6% for Phase A. Pitch error
   (log-F0 MAE 0.188 → 0.165) and duration error (1.77 → 1.52 frames/phone)
@@ -76,8 +76,8 @@ phones). On 36 development prompts:
 
 ## Known limitations
 
-- One speaker, one corpus, and only 6,304 of a planned 50,000+ updates so
-  far. Rhythm is compressed at punctuation: pauses are the shortest of the
+- One speaker, one corpus, and continued training is still in progress.
+  Rhythm is compressed at punctuation: pauses are the shortest of the
   systems measured (0.10 s mean longest pause against 0.17–0.24 s).
   Naturalness is unmeasured.
 - Errors cluster in dense consonant clusters, sibilant sequences, rare words

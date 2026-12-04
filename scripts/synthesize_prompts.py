@@ -6,17 +6,17 @@ it with other systems measured under the same conditions.
 """
 
 import argparse
-import hashlib
 from pathlib import Path
 from time import perf_counter
 
 import torch
 
-from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts
+from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, sha256_file
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
 from openspeech.tokenizer.normalize import TEXT_NORMALIZER
+from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
 from scripts.inference import prepare_input
@@ -33,6 +33,7 @@ def main() -> None:
     parser.add_argument("--vocoder", type=Path, default=Path("checkpoints/hifigan/generator_v1"))
     parser.add_argument("--vocoder-config", type=Path, default=Path("checkpoints/hifigan/config_v1.json"))
     parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument("--punctuation-pauses", action="store_true")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     started = perf_counter()
@@ -52,28 +53,38 @@ def main() -> None:
     # Count the state dict: under inference_mode, weight-norm removal leaves weights as plain tensors.
     vocoder_params = sum(t.numel() for t in vocoder.generator.state_dict().values())
 
-    def synthesize(text: str) -> torch.Tensor:
-        ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes)
+    def synthesize(text: str) -> tuple[torch.Tensor, dict[str, float]]:
+        start = perf_counter()
+        ids = prepare_input(text, phonemize, vocabulary, config.max_phonemes,
+                            punctuation_pauses=args.punctuation_pauses)
+        frontend_end = perf_counter()
         mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
-        return vocoder.synthesize(mel)
+        acoustic_end = perf_counter()
+        wave = vocoder.synthesize(mel)
+        return wave, {"frontend": frontend_end - start, "acoustic": acoustic_end - frontend_end,
+                      "vocoder": perf_counter() - acoustic_end}
 
     synthesize("Warm up the kernels before timing.")  # Identical untimed warm-up for every system.
     recorder = SynthesisRecorder(args.output, args.system, {
         "family": "OpenSpeech", "checkpoint": str(args.checkpoint), "updates": updates,
-        "checkpoint_sha256": hashlib.sha256(args.checkpoint.read_bytes()).hexdigest(),
+        "checkpoint_sha256": sha256_file(args.checkpoint),
+        "vocoder_sha256": sha256_file(args.vocoder),
+        "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
+        "pause_policy": PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only",
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
         "total_parameters": acoustic + vocoder_params,
         "deployable_fp32_weights_mib": (acoustic + vocoder_params) * 4 / 1024**2,
         "files_mib": {"acoustic_checkpoint_with_optimizer": file_megabytes(args.checkpoint),
                       "vocoder": file_megabytes(args.vocoder)},
-        "threads": args.threads, "vocoder_name": "HiFi-GAN V1 (jik876, LJSpeech pretrained)",
+        "threads": args.threads, "vocoder_name": f"HiFi-GAN {vocoder.variant}",
+        "runtime_versions": {"torch": torch.__version__},
         "native_sample_rate": audio.sample_rate, "conditioning": "text only",
     })
     for prompt in load_prompts(args.prompts, args.sets):
         start = perf_counter()
-        wave = synthesize(prompt["text"])
-        recorder.add(prompt, wave.numpy(), audio.sample_rate, perf_counter() - start)
+        wave, stages = synthesize(prompt["text"])
+        recorder.add(prompt, wave.numpy(), audio.sample_rate, perf_counter() - start, stage_seconds=stages)
     summary = recorder.finish(load_seconds)
     print(f"{args.system}: {summary['prompts']} prompts, aggregate RTF {summary['aggregate_rtf']:.3f}, "
           f"peak RAM {summary['peak_process_ram_mib']:.0f} MiB")

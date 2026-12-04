@@ -44,3 +44,25 @@ release evaluation. Recognition metrics (Whisper base.en WER/CER, wav2vec2
 phone PER against eSpeak phones) measure intelligibility, not naturalness. PER
 favors systems that share eSpeak's pronunciations. Naturalness needs the blind
 listening test.
+
+## Same-host comparison after training
+
+Let the trainer stop before timing competitors or loading both recognizers in
+sequence. On a memory-constrained machine, `score_benchmark <directory>
+--words-only` runs only Whisper and writes separate `word-*.csv` and JSON
+reports. Don't compare timings from that interim run with archived timings
+if their thread counts or machine load differ. Pass `--intelligibility-only`
+to `compare_benchmark` to omit those timings from the paired report.
+
+```powershell
+python -m scripts.fetch_hifigan --variant v2
+python -m scripts.run_dev_benchmark --checkpoint openspeech-b6000 checkpoints/phase-b/step-06000.pt --checkpoint openspeech-candidate checkpoints/phase-b/step-07000.pt --v2 checkpoints/hifigan/generator_v2 checkpoints/hifigan/config_v2.json --competitor-python .venv-competitors/Scripts/python.exe --output samples/phase-b-dev-comparison
+```
+
+This runs only showcase and dev prompts, rerenders Piper and Kokoro in their
+own Python environment, and writes `paired.json`. The first checkpoint is
+the baseline. Negative WER/CER/PER deltas favor the candidate; intervals
+resample entire matched prompts. These intervals describe uncertainty on this
+prompt sample, not a result on an independent release set. Use `--v3` with
+the V3 weights and config to test that vocoder on the same mels. V1 is still
+the default; the upstream V2/V3 weights are fetched separately, not bundled.

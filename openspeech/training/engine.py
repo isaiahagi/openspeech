@@ -78,6 +78,8 @@ def train(config: Config, cache: Path, output: Path, log_dir: Path,
     updates = 0
     if resume is not None:
         state = load_checkpoint(resume)
+        if state.get("inference_only"):
+            raise ValueError("Resume needs the original training checkpoint, not an inference export")
         if state.get("kind") in {"overfit", "quality"}:
             raise ValueError("Resume step-based training with its original command, not the epoch trainer")
         if any(state.get(key) != value for key, value in provenance.items()):

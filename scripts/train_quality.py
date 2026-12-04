@@ -69,8 +69,11 @@ def train(args: argparse.Namespace) -> None:
     current = 0
     guard = MemoryGuard(args.min_available_mib, 2500, max_wait_seconds=args.pressure_wait)
     started = perf_counter()
+    deadline = started + args.max_seconds
     if args.resume:
         state = load_checkpoint(args.resume)
+        if state.get("inference_only"):
+            raise ValueError("Resume needs the original training checkpoint, not an inference export")
         if state.get("kind") != "quality" or any(state.get(k) != v for k, v in provenance.items()):
             raise ValueError("Resume requires the original cache, clip list, vocabulary and training configuration")
         model.load_state_dict(state["model"])
@@ -139,7 +142,9 @@ def train(args: argparse.Namespace) -> None:
     frames_seen = 0
     model.train()
     while current < args.steps:
-        if perf_counter() - started >= args.max_seconds:
+        if args.stop_file is not None and args.stop_file.exists():
+            stop_reason = "stop file requested"
+        elif perf_counter() >= deadline:
             stop_reason = "session time limit"
         elif (violation := guard.process_violation()) is not None:
             stop_reason = violation
@@ -147,7 +152,7 @@ def train(args: argparse.Namespace) -> None:
             if norms:
                 checkpoint()  # Persist progress before waiting, so a hard OOM cannot lose it.
             telemetry.write(event="pressure", updates=current, **guard.snapshot())
-            stop_reason = guard.wait_for_recovery() or stop_reason
+            stop_reason = guard.wait_for_recovery(deadline=deadline) or stop_reason
             telemetry.write(event="pressure_end", updates=current, stopped=stop_reason != "target reached",
                             **guard.snapshot())
             model.train()
@@ -260,9 +265,20 @@ def main() -> None:
                         help="System RAM reserve; below it the trainer checkpoints and pauses")
     parser.add_argument("--pressure-wait", type=int, default=900,
                         help="Seconds to wait for the reserve to recover before stopping")
+    parser.add_argument("--stop-file", type=Path, help="Stop after the current update and save when this file appears")
     args = parser.parse_args()
     if args.interval < 1 or (args.clips is not None and not 1 <= args.clips <= 20):
         parser.error("Use a positive checkpoint interval and at most 20 clips for diagnostic training")
+    if args.log_every < 1 or args.warmup < 1 or (args.batch_frames is not None and args.batch_frames < 1):
+        parser.error("--log-every, --warmup and --batch-frames must be positive")
+    if args.lr_schedule == "cosine" and (args.lr_total <= args.warmup or not 0 <= args.lr_floor <= 1):
+        parser.error("Cosine decay requires --lr-total above --warmup and --lr-floor between 0 and 1")
+    if min(args.milestones, default=1) < 1:
+        parser.error("--milestones must be positive")
+    if args.min_available_mib < 1 or args.pressure_wait < 0:
+        parser.error("--min-available-mib must be positive and --pressure-wait cannot be negative")
+    if args.stop_file is not None and args.stop_file.exists():
+        parser.error("Remove the previous --stop-file before starting")
     if args.resume and args.init_from:
         parser.error("--init-from starts a new run; it cannot be combined with --resume")
     train(args)

@@ -5,7 +5,7 @@ text, generate speech, play it, download the WAV, and see the generation time an
 which checkpoint made it.
 
 It runs entirely on `127.0.0.1` with OpenSpeech's own acoustic model and the
-local HiFi-GAN V1 vocoder. It never calls an external TTS service. The web
+local HiFi-GAN vocoder. It never calls an external TTS service. The web
 server is the Python standard library, so no extra packages are needed. The
 playground only reads the core `openspeech` package and never changes it.
 
@@ -15,14 +15,21 @@ python -m playground.server
 
 Then open <http://127.0.0.1:7860>. The model loads on the first generation.
 
+V1 remains the default. To try the experimental V2 locally:
+
+```powershell
+python -m scripts.fetch_hifigan --variant v2
+python -m playground.server --vocoder checkpoints/hifigan/generator_v2 --vocoder-config checkpoints/hifigan/config_v2.json
+```
+
 ## Checkpoints
 
 The checkpoint list is rescanned from `checkpoints/` on every request, so new
 checkpoints (for example `checkpoints/phase-b/step-05000.pt`) appear after you
 press **Rescan**. No restart or rebuild is needed. A checkpoint named in any
-`selected.json` is marked as selected. By default the playground loads the one
-in `checkpoints/quality-stage-b/selected.json`; use `--checkpoint` to pick a
-different default.
+`selected.json` is marked as selected. By default the playground uses the
+newest valid selection under `checkpoints/`, not the latest training step.
+Use `--checkpoint` to pick a different default explicitly.
 
 ## Memory and CPU safety
 
@@ -41,7 +48,7 @@ The playground is designed to run alongside training and preprocessing:
 | --- | --- |
 | `--port` | 7860 |
 | `--checkpoint-root` | `checkpoints/` |
-| `--checkpoint` | the selected Phase A checkpoint |
+| `--checkpoint` | newest valid `selected.json` |
 | `--threads` | 2 |
 | `--min-free-mib` | 1024 |
 | `--idle-unload-minutes` | 5 |

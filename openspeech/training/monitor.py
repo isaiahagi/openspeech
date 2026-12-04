@@ -18,7 +18,7 @@ MIB = 1024**2
 class MemoryGuard:
     def __init__(self, reserve_mib: int = 640, process_limit_mib: int = 2500,
                  recover_mib: int = 384, max_wait_seconds: float = 900, poll_seconds: float = 10):
-        if min(reserve_mib, process_limit_mib) < 1 or recover_mib < 0 or max_wait_seconds < 0:
+        if min(reserve_mib, process_limit_mib) < 1 or recover_mib < 0 or max_wait_seconds < 0 or poll_seconds <= 0:
             raise ValueError("Memory guard thresholds must be positive")
         self.reserve = reserve_mib * MIB
         self.recover = (reserve_mib + recover_mib) * MIB
@@ -52,18 +52,27 @@ class MemoryGuard:
     def under_pressure(self) -> bool:
         return psutil.virtual_memory().available < self.reserve
 
-    def wait_for_recovery(self, log=print) -> str | None:
+    def wait_for_recovery(self, log=print, *, deadline: float | None = None) -> str | None:
         """Block until available RAM exceeds reserve + hysteresis; return a stop reason on timeout."""
         self.pressure_events += 1
         started = time.perf_counter()
         available = psutil.virtual_memory().available
         log(f"Memory pressure: {available / MIB:.0f} MiB available; pausing (up to {self.max_wait:.0f} s)")
-        while available < self.recover:
-            waited = time.perf_counter() - started
+        while True:
+            now = time.perf_counter()
+            waited = now - started
+            if deadline is not None and now >= deadline:
+                self.waited_seconds += waited
+                return "session time limit"
+            if available >= self.recover:
+                break
             if waited >= self.max_wait:
                 self.waited_seconds += waited
                 return f"system RAM pressure ({available / MIB:.0f} MiB available after {waited:.0f} s wait)"
-            time.sleep(self.poll)
+            wake = min(self.poll, self.max_wait - waited)
+            if deadline is not None:
+                wake = min(wake, deadline - now)
+            time.sleep(wake)
             available = psutil.virtual_memory().available
         waited = time.perf_counter() - started
         self.waited_seconds += waited
