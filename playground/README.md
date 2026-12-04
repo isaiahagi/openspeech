@@ -27,9 +27,9 @@ python -m playground.server --vocoder checkpoints/hifigan/generator_v2 --vocoder
 The checkpoint list is rescanned from `checkpoints/` on every request, so new
 checkpoints (for example `checkpoints/phase-b/step-05000.pt`) appear after you
 press **Rescan**. No restart or rebuild is needed. A checkpoint named in any
-`selected.json` is marked as selected. By default the playground loads the one
-in `checkpoints/quality-stage-b/selected.json`; use `--checkpoint` to pick a
-different default.
+`selected.json` is marked as selected. By default the playground uses the
+newest valid selection under `checkpoints/`, not the latest training step.
+Use `--checkpoint` to pick a different default explicitly.
 
 ## Memory and CPU safety
 
@@ -48,7 +48,7 @@ The playground is designed to run alongside training and preprocessing:
 | --- | --- |
 | `--port` | 7860 |
 | `--checkpoint-root` | `checkpoints/` |
-| `--checkpoint` | the selected Phase A checkpoint |
+| `--checkpoint` | newest valid `selected.json` |
 | `--threads` | 2 |
 | `--min-free-mib` | 1024 |
 | `--idle-unload-minutes` | 5 |
