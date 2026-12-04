@@ -41,9 +41,12 @@ def main() -> None:
     parser.add_argument("--punctuation-pauses", action="store_true", help="Try learned pauses at clause boundaries")
     parser.add_argument("--mel-adapter", type=Path)
     parser.add_argument("--adapter-strength", type=float, default=0.5)
+    parser.add_argument("--speaking-rate", type=float, default=1.0, help="Duration multiplier control (0.75–1.25)")
     args = parser.parse_args()
     if args.cpu_threads < 1:
         parser.error("--cpu-threads must be positive")
+    if not 0.75 <= args.speaking_rate <= 1.25:
+        parser.error("--speaking-rate must be between 0.75 and 1.25")
     for label, path in (("Trained acoustic checkpoint", args.checkpoint),
                         ("HiFi-GAN weights", args.vocoder_checkpoint),
                         ("HiFi-GAN config", args.vocoder_config)):
@@ -65,7 +68,7 @@ def main() -> None:
                             punctuation_pauses=args.punctuation_pauses)
     except ValueError as error:
         parser.error(str(error))
-    mel = model(torch.tensor([ids]), torch.tensor([len(ids)]))["mel"][0]
+    mel = model(torch.tensor([ids]), torch.tensor([len(ids)]), speaking_rate=args.speaking_rate)["mel"][0]
     if args.mel_adapter:
         adapter = MelAdapter.load(args.mel_adapter, audio.n_mels, sha256_file(args.checkpoint), args.adapter_strength)
         mel = adapter(mel)
