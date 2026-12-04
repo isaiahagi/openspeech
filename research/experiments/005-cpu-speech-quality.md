@@ -58,12 +58,39 @@ normalized reference words:
 | 8,000 / V1 | 15 | 4.3% | 1.7% |
 | 6,000 / V3 | 16 | 4.6% | 1.7% |
 | 6,000 / V3 with affine correction | 17 | 4.8% | 1.7% |
+| Pocket TTS 7M / Alba | 21 | 6.0% | 2.3% |
 
 The affine correction did not improve V3 at the tested strength. Its
 single-thread RTF was 0.185 versus 0.180 for unadapted V3; these runs were
 made with the trainer active and are not idle-host speed measurements.
 The 8,000 checkpoint also did not improve text-only WER despite lower
 reference-conditioned mel loss. Neither candidate replaces the default.
+
+Pocket TTS rendered all 36 prompts offline with its public stock voice.
+On these prompts OpenSpeech 6,000/V1 made 13 fewer word edits than Pocket.
+The single-thread Pocket pilot recorded RTF 0.243 and 606 MiB peak process RAM.
+Do not compare this directly with older four-thread timings. The upstream
+7M label refers to its published model size; PyTorch reported 16.61M
+parameters across the loaded module. Neither the count discrepancy nor
+the performance observation changes OpenSpeech's benchmark protocol.
+
+### Time-local correction
+
+The follow-up ablation trains a 45,488-parameter residual convolutional
+postfilter with a nine-frame receptive field and a bounded output
+correction. Unlike the affine fit, it can use context around each frame.
+Train clips teach the filter; a separate dev sample selects the epoch.
+The acoustic network stays frozen, no final prompts or audio are used,
+and inference remains text-only.
+
+```powershell
+python -m scripts.train_mel_postfilter --checkpoint checkpoints/phase-b/step-06000.pt --output checkpoints/phase-c/postfilter-b6000.pt --clips 256 --dev-clips 32 --epochs 3 --threads 1
+```
+
+The postfilter is opt-in through `--mel-postfilter` and is tested with both
+V1 and V3. A lower aligned mel loss alone is not a reason to promote it.
+The three-epoch pilot improved dev mel MAE from 0.75949 to 0.75557
+(about 0.5%); matched text-only recognition is pending.
 
 ## Explicit pace control
 
