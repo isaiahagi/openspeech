@@ -16,9 +16,9 @@ session, not a promise of reaching it within the time limit.
 python -m scripts.train_quality --config configs/openspeech_0.2.0_full.yaml --cache cache/ljspeech-full --output checkpoints/phase-b --resume checkpoints/phase-b/step-06304.pt --steps 12500 --interval 1000 --warmup 500 --batch-frames 4000 --lr-schedule cosine --max-seconds 7100
 ```
 
-The trainer saved update 7,000. Its reference-conditioned development mel MAE
-was 0.658, versus 0.644 at update 6,000. That loss alone does not establish
-whether free-running speech improved.
+The trainer saved updates 7,000 and 8,000. Reference-conditioned development
+mel MAE went from 0.644 at update 6,000 to 0.658 at 7,000 and 0.633 at 8,000.
+That loss alone does not establish whether free-running speech improved.
 
 ## Vocoder pilot
 
@@ -39,8 +39,9 @@ Both emitted 139.52 seconds of audio. V2 took 28.27 seconds versus V1's
 15× fewer parameters. OpenSpeech used the same acoustic weights for both.
 Run order and CPU contention were not controlled, so these figures are a
 within-machine pilot, not a latency comparison with archived competitors.
-V3 loaded the upstream weights and rendered all eight showcase prompts; no
-matched V3 WER or latency result is reported.
+V3 also rendered all 36 prompts at the selected 6,000-update checkpoint. Its
+single-thread pilot RTF was 0.180 under active training. The archived
+6,000/V1 timing used four threads, so it is not a matched speed control.
 
 ## Interim text-only intelligibility
 
@@ -56,6 +57,7 @@ not timing conditions.
 | OpenSpeech 7,000 / V2 | 12 | 3.4% | 1.5% |
 | Piper LJSpeech medium | 14 | 4.0% | 1.3% |
 | OpenSpeech 7,000 / V1 | 16 | 4.6% | 1.5% |
+| OpenSpeech 6,000 / V3 | 16 | 4.6% | 1.7% |
 | OpenSpeech 6,000 / V2 | 18 | 5.1% | 2.2% |
 
 For update 7,000 / V2 vs Piper, the WER difference was −0.57 percentage
@@ -81,6 +83,12 @@ in 146 clips. Of those markers, 193 (74.8%) had aligned silence ≥60 ms; the
 median marked nonzero duration was 360 ms. There were also 429 unmarked
 internal silences ≥60 ms. Punctuation is informative but cannot recover all
 pause placement, and alignment is a proxy, not a listening judgment.
+
+On the 36 text-only prompts, enabling pauses on 6,000/V1 raised the mean
+longest internal silence from 100 to 153 ms but increased word edits from
+8 to 11 (WER 2.3% to 3.1%, CER 1.1% to 1.3%). Pauses remain opt-in until
+there is a clear listening benefit. V3 had 16 word edits, versus 8 for V1
+with the same acoustic checkpoint; it also stays experimental.
 
 ## Decision gates
 
