@@ -10,6 +10,7 @@ from openspeech.audio.wav import write_wav
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, SILENCE, Vocabulary
+from openspeech.tokenizer.fallback import supported_phones
 from openspeech.tokenizer.pauses import insert_silence, punctuation_boundaries
 from openspeech.training.checkpoint import load_checkpoint
 from openspeech.vocoder.hifigan import HiFiGAN
@@ -19,12 +20,16 @@ from openspeech.vocoder.mel_adapter import MelAdapter
 def prepare_input(text: str, phonemize: EnglishPhonemizer, vocabulary: Vocabulary,
                   max_phonemes: int, *, punctuation_pauses: bool = False) -> list[int]:
     phones = phonemize(text)
-    if len(phones) + 2 > max_phonemes:
-        raise ValueError("Text exceeds the phone limit; split it into shorter passages")
+    breaks = []
     if punctuation_pauses:
         breaks = punctuation_boundaries(text, phonemize, phones)
-        if len(phones) + 2 + len(breaks) <= max_phonemes:
-            phones = insert_silence(phones, breaks)
+    if breaks:
+        paused = supported_phones(insert_silence(phones, breaks), vocabulary)
+        if len(paused) + 2 <= max_phonemes:
+            return vocabulary.encode([SILENCE, *paused, SILENCE])
+    phones = supported_phones(phones, vocabulary)
+    if len(phones) + 2 > max_phonemes:
+        raise ValueError("Text exceeds the phone limit; split it into shorter passages")
     return vocabulary.encode([SILENCE, *phones, SILENCE])
 
 

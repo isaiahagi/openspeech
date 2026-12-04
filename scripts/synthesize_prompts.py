@@ -15,6 +15,7 @@ from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, s
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, Vocabulary
+from openspeech.tokenizer.fallback import PHONE_FALLBACK
 from openspeech.tokenizer.normalize import TEXT_NORMALIZER
 from openspeech.tokenizer.pauses import PAUSE_POLICY
 from openspeech.training.checkpoint import load_checkpoint
@@ -82,6 +83,7 @@ def main() -> None:
         "vocoder_sha256": sha256_file(args.vocoder),
         "vocoder_config_sha256": sha256_file(args.vocoder_config),
         "text_frontend": f"eSpeak NG en-us IPA + {TEXT_NORMALIZER}",
+        "phone_fallback": PHONE_FALLBACK,
         "pause_policy": PAUSE_POLICY if args.punctuation_pauses else "utterance-boundaries-only",
         "acoustic_parameters": acoustic, "vocoder_parameters": vocoder_params,
         "total_parameters": acoustic + vocoder_params,
