@@ -24,6 +24,18 @@ def run(module: str, *args: str | Path) -> None:
     subprocess.run(cmd, check=True)
 
 
+def verify_pause_frames(report: dict, questions: list[str]) -> int:
+    cap, frames = report.get("pause_cap_frames"), report.get("applied_pause_frames")
+    if type(cap) is not int or cap < 1 or not isinstance(frames, dict) or not frames:
+        raise ValueError("Capped synthesis must record a cap and at least one applied pause")
+    for key, count in frames.items():
+        if key in questions:
+            raise ValueError(f"Pause was applied to protected question {key}")
+        if type(count) is not int or not 1 <= count <= cap:
+            raise ValueError(f"{key}: pause exceeds the validated frame range")
+    return len(frames)
+
+
 def benchmark(checkpoint: Path, prompts: Path, output: Path, threads: int) -> None:
     questions = questions_and_narration(prompts)
     options = ("--checkpoint", checkpoint, "--prompts", prompts, "--output", output,
@@ -35,6 +47,9 @@ def benchmark(checkpoint: Path, prompts: Path, output: Path, threads: int) -> No
     if not report["identical"]:
         raise RuntimeError("Question audio changed; see questions.json")
     print(f"Verified exact decoded audio on {len(questions)} protected questions", flush=True)
+    capped = json.loads((output / "capped/synthesis.json").read_text(encoding="utf-8"))
+    applied = verify_pause_frames(capped, questions)
+    print(f"Verified {applied} applied pauses within the frame cap", flush=True)
     run("scripts.score_benchmark", output, "--words-only", "--threads", str(threads))
     run("scripts.compare_benchmark", output / "word-results.csv", "--baseline", "default",
         "--candidates", "capped", "--sets", "dev", "--intelligibility-only", "--by-category",

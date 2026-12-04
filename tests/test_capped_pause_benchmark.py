@@ -41,9 +41,19 @@ class CappedPauseBenchmarkTests(unittest.TestCase):
             patch.object(benchmark, "compare_audio", return_value={"identical": True}) as compare_audio,
         ):
             output = Path(directory)
+            folder = output / "capped"
+            folder.mkdir()
+            (folder / "synthesis.json").write_text(
+                json.dumps({"pause_cap_frames": 12, "applied_pause_frames": {"cp-n01": 12}}), encoding="utf-8")
             benchmark.benchmark(Path("candidate.pt"), PROMPTS, output, 2)
             self.assertEqual(compare_audio.call_args.args[3], benchmark.questions_and_narration(PROMPTS))
             self.assertIn("--capped-narration-pause", run.call_args_list[1].args)
             self.assertEqual(run.call_args_list[2].args[0], "scripts.score_benchmark")
             self.assertIn("--by-category", run.call_args.args)
             self.assertIn("--by-prompt", run.call_args.args)
+
+    def test_rejects_noops_question_insertions_and_over_cap_durations(self):
+        for frames, message in (({}, "at least one"), ({"cp-q01": 12}, "protected question"),
+                                ({"cp-n01": 13}, "frame range")):
+            with self.subTest(frames=frames), self.assertRaisesRegex(ValueError, message):
+                benchmark.verify_pause_frames({"pause_cap_frames": 12, "applied_pause_frames": frames}, ["cp-q01"])
