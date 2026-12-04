@@ -42,3 +42,18 @@ python -m scripts.listening_ab score samples/kokoro-challenge-v1/listening
 Share only the `listening/kit/` folder. The page runs offline and asks for
 no name, email or login. Returned JSON votes go in `listening/votes/`.
 Keep `key.json` and raw ballots private; publish only aggregate results.
+
+## First automated results
+
+The first matched run rendered all 12 prompts. Whisper base.en measured
+**8 edits / 187 reference words (4.3% WER) for OpenSpeech 6,000/V1**
+and **3 / 187 (1.6%) for Kokoro**. Kokoro's observed advantage was
+2.67 percentage points (paired 95% interval: 0 to 6.12 points).
+The five extra OpenSpeech errors came from two prompts: a conversational
+question and the long narration. This is a separate set from the 36
+prompts on which OpenSpeech had scored one fewer edit.
+
+At one thread with the trainer active, OpenSpeech used 573 MiB peak RAM
+and RTF 1.223; Kokoro used 1,365 MiB and RTF 1.446. This is a local pilot
+under load, not an idle-machine latency result. The listening kit has
+no human preference score yet.

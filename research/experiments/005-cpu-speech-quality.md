@@ -55,6 +55,7 @@ normalized reference words:
 | Acoustic checkpoint / waveform path | Word edits | WER | CER |
 | --- | ---: | ---: | ---: |
 | 6,000 / V1 (selected) | 8 | 2.3% | 1.1% |
+| 9,000 / V1 | 9 | 2.6% | 1.3% |
 | 8,000 / V1 | 15 | 4.3% | 1.7% |
 | 6,000 / V3 | 16 | 4.6% | 1.7% |
 | 6,000 / V3 with affine correction | 17 | 4.8% | 1.7% |
@@ -64,7 +65,9 @@ The affine correction did not improve V3 at the tested strength. Its
 single-thread RTF was 0.185 versus 0.180 for unadapted V3; these runs were
 made with the trainer active and are not idle-host speed measurements.
 The 8,000 checkpoint also did not improve text-only WER despite lower
-reference-conditioned mel loss. Neither candidate replaces the default.
+reference-conditioned mel loss. The 9,000 checkpoint came within one
+word edit of 6,000 and is a candidate for the
+[fresh Kokoro prompts](006-kokoro-head-to-head.md). The default stays unchanged.
 
 Pocket TTS rendered all 36 prompts offline with its public stock voice.
 On these prompts OpenSpeech 6,000/V1 made 13 fewer word edits than Pocket.
