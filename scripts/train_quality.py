@@ -142,7 +142,9 @@ def train(args: argparse.Namespace) -> None:
     frames_seen = 0
     model.train()
     while current < args.steps:
-        if perf_counter() >= deadline:
+        if args.stop_file is not None and args.stop_file.exists():
+            stop_reason = "stop file requested"
+        elif perf_counter() >= deadline:
             stop_reason = "session time limit"
         elif (violation := guard.process_violation()) is not None:
             stop_reason = violation
@@ -263,6 +265,7 @@ def main() -> None:
                         help="System RAM reserve; below it the trainer checkpoints and pauses")
     parser.add_argument("--pressure-wait", type=int, default=900,
                         help="Seconds to wait for the reserve to recover before stopping")
+    parser.add_argument("--stop-file", type=Path, help="Stop after the current update and save when this file appears")
     args = parser.parse_args()
     if args.interval < 1 or (args.clips is not None and not 1 <= args.clips <= 20):
         parser.error("Use a positive checkpoint interval and at most 20 clips for diagnostic training")
@@ -274,6 +277,8 @@ def main() -> None:
         parser.error("--milestones must be positive")
     if args.min_available_mib < 1 or args.pressure_wait < 0:
         parser.error("--min-available-mib must be positive and --pressure-wait cannot be negative")
+    if args.stop_file is not None and args.stop_file.exists():
+        parser.error("Remove the previous --stop-file before starting")
     if args.resume and args.init_from:
         parser.error("--init-from starts a new run; it cannot be combined with --resume")
     train(args)
