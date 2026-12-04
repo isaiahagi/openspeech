@@ -6,7 +6,9 @@ loader and produces bit-identical mels; the script verifies this before finishin
 """
 
 import argparse
+from os import link
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import torch
 
@@ -36,23 +38,47 @@ def inference_state(state: dict, source: Path) -> dict:
 
 
 @torch.inference_mode()
+def export(source: Path, output: Path, *, overwrite: bool = False) -> None:
+    if source.resolve() == output.resolve():
+        raise ValueError("Source and export paths must be different")
+    if output.exists() and not overwrite:
+        raise FileExistsError(output)
+    state = load_checkpoint(source)
+    slim = inference_state(state, source)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(dir=output.parent, suffix=".pt", delete=False) as stream:
+        temporary = Path(stream.name)
+    try:
+        torch.save(slim, temporary)
+        reloaded = load_checkpoint(temporary)
+        ids = torch.tensor([Vocabulary(state["vocabulary"]).encode(state["vocabulary"][1:12])])
+        lengths = torch.tensor([ids.shape[1]])
+        before = build(state)(ids, lengths)["mel"]
+        after = build(reloaded)(ids, lengths)["mel"]
+        if not torch.equal(before, after):
+            raise ValueError("Exported checkpoint does not reproduce the original output")
+        if overwrite:
+            temporary.replace(output)
+        else:
+            link(temporary, output)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--overwrite", action="store_true")
+    parser.add_argument("--threads", type=int, default=2)
     args = parser.parse_args()
-    state = load_checkpoint(args.checkpoint)
-    slim = inference_state(state, args.checkpoint)
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(slim, args.output)
-
-    reloaded = load_checkpoint(args.output)
-    ids = torch.tensor([Vocabulary(state["vocabulary"]).encode(state["vocabulary"][1:12])])
-    lengths = torch.tensor([ids.shape[1]])
-    before = build(state)(ids, lengths)["mel"]
-    after = build(reloaded)(ids, lengths)["mel"]
-    if not torch.equal(before, after):
-        raise SystemExit("Exported checkpoint does not reproduce the original output")
+    if args.threads < 1:
+        parser.error("--threads must be positive")
+    torch.set_num_threads(args.threads)
+    try:
+        export(args.checkpoint, args.output, overwrite=args.overwrite)
+    except (FileExistsError, ValueError) as error:
+        parser.error(str(error))
     print(f"{args.output}: {args.output.stat().st_size / 1024**2:.1f} MiB "
           f"(from {args.checkpoint.stat().st_size / 1024**2:.1f} MiB); identical mel output verified")
 

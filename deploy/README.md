@@ -48,7 +48,7 @@ after a period without visitors and wake in under a minute.
 ## Updating to a newer checkpoint
 
 ```powershell
-python -m scripts.export_inference_checkpoint checkpoints/phase-b/step-05000.pt deploy/huggingface-space/weights/openspeech-a10000.pt
+python -m scripts.export_inference_checkpoint checkpoints/phase-b/step-05000.pt deploy/huggingface-space/weights/openspeech-a10000.pt --overwrite
 ```
 
 Keep that file name, or change the two references in the `Dockerfile`. Then
