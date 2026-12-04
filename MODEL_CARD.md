@@ -36,7 +36,9 @@ production-ready.
   passed alignment. They are split by transcript into train, a 273-clip
   development set used for checkpoint selection, and a 301-clip final test
   set kept sealed in a separate file (`configs/splits/`). A newer local
-  checkpoint at 22,870 updates is a candidate, not the default.
+  checkpoint at 22,870 updates is not the default: it tied 6,000 on the
+  [Kokoro challenge](research/experiments/009-slump-22870.md) but had higher
+  word error on the original dev prompts.
 
 LJSpeech is a single-reader, US public-domain audiobook corpus, distributed
 separately. Durations come from wav2vec2 eSpeak CTC alignment with a

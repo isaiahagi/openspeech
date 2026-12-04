@@ -115,6 +115,10 @@ also tests smaller HiFi-GAN generators. V2 made the same acoustic checkpoint
 substantially faster in a CPU pilot. The default remains V1 until the new
 quality and same-host competitor comparisons are complete.
 
+The [latest Slump vs. Kokoro rerun](research/experiments/009-slump-22870.md)
+reports both the original prompts and the separate challenge. Kokoro
+had fewer word errors on the challenge; Slump used less peak RAM.
+
 ### Specs
 
 | | |
