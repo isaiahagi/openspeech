@@ -86,6 +86,18 @@ class CompareBenchmarkTests(ScriptTestCase):
         self.assert_cli_error(compare_benchmark.main, [self.file("other.csv", "x,y\n1,2\n"), *options],
                               "missing column")
 
+    def test_report_folders_are_created(self):
+        from scripts import compare_benchmark
+
+        header = "system,id,set,category,text,word_edits,word_count,char_edits,char_count\n"
+        rows = "".join(f"{system},one,dev,short,hi,0,1,0,2\n" for system in ("a", "b"))
+        output = self.root / "reports" / "nested" / "paired.json"
+        argv = ["compare", str(self.file("results.csv", header + rows)), "--baseline", "a",
+                "--candidates", "b", "--sets", "dev", "--draws", "10", "--output", str(output)]
+        with patch.object(sys, "argv", argv):
+            compare_benchmark.main()
+        self.assertTrue(output.is_file())
+
 
 if __name__ == "__main__":
     unittest.main()

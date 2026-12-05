@@ -87,6 +87,7 @@ def main() -> None:
         report["prompt_deltas"] = {name: compare_prompts(reference, systems[name]) for name in args.candidates}
     output = json.dumps(report, indent=2) + "\n"
     if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
     else:
         print(output, end="")
