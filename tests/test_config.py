@@ -35,5 +35,22 @@ class LoadConfigTests(unittest.TestCase):
             self.load(yaml.safe_dump(values))
 
 
+class ShippedConfigTests(unittest.TestCase):
+    def test_every_config_in_the_repository_loads(self):
+        paths = sorted((ROOT / "configs").glob("*.yaml"))
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(config=path.name):
+                self.assertEqual(load_config(path).audio.sample_rate, 22050)
+
+    def test_out_of_range_values_are_rejected(self):
+        for kwargs in ({"sample_rate": 16000}, {"hop_length": 0}, {"fmax": 20000.0}, {"silence_rms": 0.0}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                AudioConfig(**kwargs)
+        for kwargs in ({"hidden": 255}, {"heads": 0}, {"dropout": 1.0}, {"max_phone_frames": 99999}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                ModelConfig(**kwargs)
+
+
 if __name__ == "__main__":
     unittest.main()
