@@ -41,6 +41,14 @@ class PlaygroundTests(unittest.TestCase):
                 self.engine.require(server.LOAD_ESTIMATE_MIB, "load")
             self.engine.require(server.GENERATE_ESTIMATE_MIB, "generate")
 
+    def test_malformed_selection_files_are_ignored(self):
+        marker = self.root / "run" / "selected.json"
+        for content in ("[1]", '{"selected": 5}', "null", "{", '{"other": 1}'):
+            marker.write_text(content, encoding="utf-8")
+            with self.subTest(content=content):
+                self.assertEqual(self.engine.selected_paths(), set())
+                self.assertEqual(server.default_checkpoint(self.root), (self.root / "latest.pt").resolve())
+
 
 class OutsideRepositoryTests(unittest.TestCase):
     def test_a_checkpoint_root_outside_the_repository_works(self):

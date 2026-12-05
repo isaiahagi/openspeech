@@ -66,6 +66,14 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def read_selection(marker: Path) -> Path | None:
+    """The checkpoint named by a selected.json, or None if the file is unusable."""
+    try:
+        return (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 class Engine:
     """Holds at most one loaded checkpoint; every model operation is serialized."""
 
@@ -79,13 +87,8 @@ class Engine:
 
     # --- discovery -------------------------------------------------------------------------
     def selected_paths(self) -> set[Path]:
-        chosen = set()
-        for marker in self.args.checkpoint_root.rglob("selected.json"):
-            try:
-                chosen.add((ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve())
-            except (OSError, ValueError, KeyError):
-                continue
-        return chosen
+        markers = self.args.checkpoint_root.rglob("selected.json")
+        return {path for path in map(read_selection, markers) if path is not None}
 
     def checkpoints(self) -> list[dict]:
         chosen = self.selected_paths()
@@ -293,11 +296,8 @@ def make_handler(engine: Engine):
 def default_checkpoint(root: Path) -> Path:
     """The most recently written selected.json under the checkpoint root wins."""
     for marker in sorted(root.rglob("selected.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            path = (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
-        except (OSError, ValueError, KeyError):
-            continue
-        if path.is_file():
+        path = read_selection(marker)
+        if path is not None and path.is_file():
             return path
     return (root / "latest.pt").resolve()
 
