@@ -37,6 +37,8 @@ environment, see benchmarks/README.md):
 - Kokoro: kokoro 0.9.4 and misaki 0.9.4 (Apache-2.0) with
   hexgrad/Kokoro-82M weights (Apache-2.0). misaki downloads spaCy's
   en_core_web_sm (MIT) on first use.
+- Pocket TTS: pocket-tts 4.0.1 with Kyutai's public no-voice-cloning weights
+  (CC BY 4.0), run through benchmarks/synth_pocket.py.
 OpenSpeech code does not import these packages; they are executed as
 separate processes for measurement only.
 
