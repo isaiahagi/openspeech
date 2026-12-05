@@ -15,6 +15,7 @@ function showError(message) {
 
 function setBusy(button, busy, label) {
   button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
   button.classList.toggle("busy", busy);
   if (label) button.textContent = label;
 }
@@ -131,6 +132,7 @@ async function loadCheckpoint() {
 async function synthesize() {
   if (generate.disabled) return;
   showError("");
+  $("announce").textContent = "";
   setBusy(generate, true, "Generating");
   try {
     const status = await refreshStatus();
@@ -152,6 +154,7 @@ async function synthesize() {
     $("download").download = `openspeech-${name}-${stamp}.wav`;
     $("empty").hidden = true;
     $("result").hidden = false;
+    $("announce").textContent = `Speech ready: ${meta.audio_seconds.toFixed(1)} seconds of audio.`;
     $("player").play().catch(() => {});
   } catch (error) {
     showError(error.message);
