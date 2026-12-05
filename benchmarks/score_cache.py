@@ -1,3 +1,5 @@
+"""Reuse recognizer results only for the same text, audio bytes and scoring protocol."""
+
 import json
 from pathlib import Path
 from tempfile import NamedTemporaryFile

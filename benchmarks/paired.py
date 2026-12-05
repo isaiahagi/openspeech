@@ -1,3 +1,5 @@
+"""Compare two systems on identical prompts, resampling whole prompts for intervals."""
+
 import numpy as np
 
 from benchmarks.common import validate_prompt_ids
