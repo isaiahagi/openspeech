@@ -175,5 +175,14 @@ class FetchVocoderCommandTests(ScriptTestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
 
+class ReconstructCommandTests(ScriptTestCase):
+    def test_missing_inputs_are_named_before_audio_processing(self):
+        from scripts import reconstruct_reference
+
+        options = ["--vocoder-checkpoint", self.file("g"), "--vocoder-config", self.file("c.json")]
+        self.assert_cli_error(reconstruct_reference.main, [self.root / "absent.wav", *options],
+                              "Missing reference audio")
+
+
 if __name__ == "__main__":
     unittest.main()
