@@ -70,9 +70,23 @@ async function refreshStatus() {
 }
 
 async function refreshCheckpoints() {
-  const [{ checkpoints }, status] = await Promise.all([
-    (await fetch("/api/checkpoints")).json(), refreshStatus()]);
+  let checkpoints, status;
+  try {
+    const [response, current] = await Promise.all([fetch("/api/checkpoints"), refreshStatus()]);
+    if (!response.ok) throw new Error(response.statusText);
+    ({ checkpoints } = await response.json());
+    status = current;
+  } catch {
+    showError("Could not list checkpoints. Check that the playground server is running, then rescan.");
+    return;
+  }
+  showError("");
   const current = status?.loaded?.path || select.value || status?.default_checkpoint;
+  select.disabled = $("load").disabled = !checkpoints.length;
+  if (!checkpoints.length) {
+    select.replaceChildren(new Option("No checkpoints found. Train one, then rescan.", ""));
+    return;
+  }
   select.replaceChildren(...checkpoints.map((item) => {
     const option = document.createElement("option");
     option.value = item.path;
