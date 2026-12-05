@@ -175,6 +175,7 @@ generate.addEventListener("click", synthesize);
 $("load").addEventListener("click", loadCheckpoint);
 $("refresh").addEventListener("click", refreshCheckpoints);
 
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $("shortcut").textContent = "⌘ + Enter";
 updateCount();
 refreshCheckpoints();
 setInterval(refreshStatus, 10000);
