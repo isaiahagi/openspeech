@@ -282,6 +282,8 @@ def make_handler(engine: Engine):
                 return self.json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request too large"})
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("Send a JSON object")
                 if self.path == "/api/load":
                     self.json(HTTPStatus.OK, engine.load(engine.resolve(str(body.get("checkpoint", "")))))
                 elif self.path == "/api/synthesize":

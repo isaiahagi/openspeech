@@ -55,6 +55,11 @@ class RequestBodyTests(HTTPTestCase):
                 status, payload = self.post("/api/synthesize", b"", **{"Content-Length": value})
                 self.assertEqual((status, payload["error"]), (400, "Invalid Content-Length"))
 
+    def test_json_that_is_not_an_object_is_a_bad_request(self):
+        for body in (b"[]", b"3", b'"text"', b"null", b"{"):
+            with self.subTest(body=body):
+                self.assertEqual(self.post("/api/synthesize", body)[0], 400)
+
 
 if __name__ == "__main__":
     unittest.main()
