@@ -439,6 +439,8 @@ def main() -> None:
     parser.add_argument("--min-available-mib", type=int, default=640)
     parser.add_argument("--pressure-wait", type=int, default=1800)
     args = parser.parse_args()
+    if min(args.threads, args.workers) < 1 or not args.max_seconds > 0:
+        parser.error("--threads, --workers and --max-seconds must be positive")
     globals()[args.stage](args)
 
 

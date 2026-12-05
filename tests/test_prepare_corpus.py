@@ -1,12 +1,13 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from scripts.prepare_corpus import append, read_decisions, verify
+from scripts.prepare_corpus import append, main, read_decisions, verify
 
 
 class DecisionLogTests(unittest.TestCase):
@@ -41,6 +42,15 @@ class VerifyTests(unittest.TestCase):
             report = json.loads((Path(folder) / "integrity.json").read_text(encoding="utf-8"))
         self.assertIsNone(report["duration_range_seconds"])
         self.assertIn("unreadable audio", report["rejected"]["LJ001-0001"])
+
+
+class ArgumentTests(unittest.TestCase):
+    def test_nonpositive_resource_limits_stop_before_any_stage(self):
+        for flag in ("--threads", "--workers", "--max-seconds"):
+            with self.subTest(flag=flag), patch("sys.argv", ["prepare_corpus", "features", flag, "0"]), \
+                    redirect_stderr(StringIO()), self.assertRaises(SystemExit) as stopped:
+                main()
+            self.assertEqual(stopped.exception.code, 2)
 
 
 if __name__ == "__main__":
