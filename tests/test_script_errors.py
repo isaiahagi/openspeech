@@ -39,6 +39,13 @@ class InferenceArgumentTests(ScriptTestCase):
         for flag in ("--mel-adapter", "--mel-postfilter"):
             self.assert_cli_error(inference.main, [*common, flag, self.root / "absent"], "missing")
 
+    def test_a_damaged_checkpoint_is_reported_without_a_traceback(self):
+        from scripts import inference
+
+        self.assert_cli_error(inference.main, [
+            "--text", "hi", "--output", self.root / "out.wav", "--checkpoint", self.file("bad.pt"),
+            "--vocoder-checkpoint", self.file("g"), "--vocoder-config", self.file("c.json")], "bad.pt")
+
 
 if __name__ == "__main__":
     unittest.main()

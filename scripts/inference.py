@@ -64,7 +64,10 @@ def main() -> None:
         if path is not None and not path.is_file():
             parser.error(f"{label} missing: {path}")
     torch.set_num_threads(args.cpu_threads)
-    state = load_checkpoint(args.checkpoint)
+    try:
+        state = load_checkpoint(args.checkpoint)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     audio = AudioConfig(**state["config"]["audio"])
     config = ModelConfig(**state["config"]["model"])
     vocabulary = Vocabulary(state["vocabulary"])
