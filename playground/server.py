@@ -288,6 +288,13 @@ def make_handler(engine: Engine):
         def do_GET(self) -> None:
             if self.rejected_host():
                 return
+            try:
+                self.route_get()
+            except OSError as error:  # e.g. the checkpoint folder became unreadable
+                traceback.print_exc()
+                self.json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(error).__name__}: {error}"})
+
+        def route_get(self) -> None:
             route = self.path.split("?", 1)[0]
             if route == "/":
                 self.file(STATIC / "index.html")

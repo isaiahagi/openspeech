@@ -98,6 +98,12 @@ class ServerErrorTests(HTTPTestCase):
         self.assertEqual((status, payload["error"]), (500, "KeyError: 'boom'"))
         self.assertIn("Traceback", console.getvalue())
 
+    def test_a_failing_listing_returns_json_instead_of_dropping_the_connection(self):
+        with mock.patch.object(self.engine, "checkpoints", side_effect=PermissionError("denied")), \
+                redirect_stderr(StringIO()):
+            status, _, data = self.request("GET", "/api/checkpoints")
+        self.assertEqual((status, json.loads(data)["error"]), (500, "PermissionError: denied"))
+
 
 if __name__ == "__main__":
     unittest.main()
