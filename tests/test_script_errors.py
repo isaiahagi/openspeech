@@ -164,5 +164,16 @@ class FetchSubsetCommandTests(ScriptTestCase):
             self.assert_cli_error(fetch_ljspeech_subset.main, ["--output", self.root], "already exists")
 
 
+class FetchVocoderCommandTests(ScriptTestCase):
+    def test_a_network_failure_names_the_file_and_leaves_nothing_behind(self):
+        from urllib.error import URLError
+
+        from scripts import fetch_hifigan
+
+        with patch.object(fetch_hifigan, "urlopen", side_effect=URLError("offline")):
+            self.assert_cli_error(fetch_hifigan.main, ["--output", self.root], "Could not fetch generator_v2")
+        self.assertEqual(list(self.root.iterdir()), [])
+
+
 if __name__ == "__main__":
     unittest.main()
