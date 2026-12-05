@@ -69,16 +69,16 @@
 .\.venv\Scripts\python.exe -m pip install -e ".[readiness]"</code></pre>
 <p>The <code>readiness</code> extra adds eSpeak NG, the aligner and the memory monitor. Use the same eSpeak NG version for alignment, preprocessing and inference. If you have CUDA, install the matching PyTorch and train with <code>--device cuda</code>.</p>
 <h3>2. Prepare a small dataset</h3>
-<pre lang="powershell"><code>python scripts/fetch_ljspeech_subset.py
-python scripts/align_ljspeech.py --dataset datasets/ljspeech-50 --output alignments/ljspeech-50
-python scripts/preprocess.py --config configs/openspeech_0.1.1_experiment.yaml --dataset datasets/ljspeech-50 --alignments alignments/ljspeech-50 --metadata alignments/ljspeech-50/accepted.csv --output cache/ljspeech-50</code></pre>
+<pre lang="powershell"><code>python -m scripts.fetch_ljspeech_subset
+python -m scripts.align_ljspeech --dataset datasets/ljspeech-50 --output alignments/ljspeech-50
+python -m scripts.preprocess --config configs/openspeech_0.1.1_experiment.yaml --dataset datasets/ljspeech-50 --alignments alignments/ljspeech-50 --metadata alignments/ljspeech-50/accepted.csv --output cache/ljspeech-50</code></pre>
 <h3>3. Train and evaluate</h3>
-<pre lang="powershell"><code>python scripts/train_quality.py --cache cache/ljspeech-50 --clips 16 --steps 1000 --interval 500 --milestones 100 300 --output checkpoints/quality-stage-a
-python scripts/evaluate_quality.py --checkpoint checkpoints/quality-stage-a/step-01000.pt --cache cache/ljspeech-50 --output samples/quality-stage-a --modes reference predicted_timing predicted_prosody free text</code></pre>
+<pre lang="powershell"><code>python -m scripts.train_quality --cache cache/ljspeech-50 --clips 16 --steps 1000 --interval 500 --milestones 100 300 --output checkpoints/quality-stage-a
+python -m scripts.evaluate_quality --checkpoint checkpoints/quality-stage-a/step-01000.pt --cache cache/ljspeech-50 --output samples/quality-stage-a --modes reference predicted_timing predicted_prosody free text</code></pre>
 <p>Continue a run with <code>--resume</code> (same config, cache and clip count). Training saves and pauses itself if system memory runs low, and logs to <code>telemetry.jsonl</code>.</p>
 <h3>4. Make it talk</h3>
 <p>You need a trained checkpoint and the upstream <a href="https://github.com/jik876/hifi-gan">HiFi-GAN V1</a> 22,050 Hz LJSpeech generator.</p>
-<pre lang="powershell"><code>python scripts/inference.py --text "Hello, I'm OpenSpeech." --output samples/hello.wav</code></pre>
+<pre lang="powershell"><code>python -m scripts.inference --text "Hello, I'm OpenSpeech." --output samples/hello.wav</code></pre>
 <p>Or use the <a href="playground/README.md">playground</a>, a local web page where you type text, play the result and download the WAV:</p>
 <pre lang="powershell"><code>python -m playground.server</code></pre>
 
