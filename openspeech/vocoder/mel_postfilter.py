@@ -26,5 +26,8 @@ class MelPostfilter(nn.Module):
                 or state.get("checkpoint_sha256") != checkpoint_sha256):
             raise ValueError("Mel postfilter is not compatible with this acoustic checkpoint")
         model = cls(bins)
-        model.load_state_dict(state["model"])
+        try:
+            model.load_state_dict(state["model"])
+        except (KeyError, TypeError, AttributeError, RuntimeError) as error:
+            raise ValueError("Mel postfilter weights are missing or have the wrong shape") from error
         return model.eval().requires_grad_(False)
