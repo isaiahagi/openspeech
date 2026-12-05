@@ -52,6 +52,12 @@ def main() -> None:
                         ("mel adapter", args.mel_adapter), ("mel postfilter", args.mel_postfilter)):
         if path is not None and not path.is_file():
             parser.error(f"Missing {label}: {path}")
+    try:
+        target = args.output / safe_label(args.system)
+    except ValueError as error:
+        parser.error(str(error))
+    if target.exists():
+        parser.error(f"{target} exists; use a new benchmark directory")
     torch.set_num_threads(args.threads)
     started = perf_counter()
     state = load_checkpoint(args.checkpoint)

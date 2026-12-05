@@ -60,6 +60,15 @@ class SynthesizePromptsArgumentTests(ScriptTestCase):
         arguments[arguments.index("--vocoder") + 1] = self.root / "absent"
         self.assert_cli_error(synthesize_prompts.main, arguments, "Missing vocoder weights")
 
+    def test_a_bad_or_used_system_label_is_rejected_before_synthesis(self):
+        from scripts import synthesize_prompts
+
+        arguments = self.arguments()
+        (self.root / "bench" / "candidate").mkdir(parents=True)
+        self.assert_cli_error(synthesize_prompts.main, arguments, "new benchmark directory")
+        arguments[arguments.index("--system") + 1] = "../escape"
+        self.assert_cli_error(synthesize_prompts.main, arguments, "Invalid benchmark label")
+
 
 if __name__ == "__main__":
     unittest.main()
