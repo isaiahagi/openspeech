@@ -67,7 +67,7 @@
 <pre lang="powershell"><code>py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
 .\.venv\Scripts\python.exe -m pip install -e ".[readiness]"</code></pre>
-<p>The <code>readiness</code> extra adds eSpeak NG, the aligner and the memory monitor. Use the same eSpeak NG version for alignment, preprocessing and inference. If you have CUDA, install the matching PyTorch and train with <code>--device cuda</code>.</p>
+<p>The <code>readiness</code> extra adds eSpeak NG and the aligner. Use the same eSpeak NG version for alignment, preprocessing and inference. If you have CUDA, install the matching PyTorch and train with <code>--device cuda</code>.</p>
 <h3>2. Prepare a small dataset</h3>
 <pre lang="powershell"><code>python -m scripts.fetch_ljspeech_subset
 python -m scripts.align_ljspeech --dataset datasets/ljspeech-50 --output alignments/ljspeech-50
