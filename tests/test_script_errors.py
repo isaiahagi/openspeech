@@ -143,5 +143,17 @@ class PreprocessCommandTests(ScriptTestCase):
                                                 "--validation-ids", self.root / "ids.txt"], "ids.txt")
 
 
+class TrainCommandTests(ScriptTestCase):
+    def test_bad_config_and_missing_cache_are_reported(self):
+        from scripts import train
+
+        self.assert_cli_error(train.main, ["--cache", self.root, "--config", self.file("c.yaml", "- x")],
+                              "expected exactly the sections")
+        config = Path(__file__).resolve().parents[1] / "configs" / "openspeech_0.1.yaml"
+        self.assert_cli_error(train.main, ["--cache", self.root / "absent", "--config", config,
+                                           "--output", self.root / "a.pt", "--log-dir", self.root / "logs"],
+                              "manifest.json")
+
+
 if __name__ == "__main__":
     unittest.main()
