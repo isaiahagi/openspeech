@@ -39,6 +39,8 @@ def initialize_heads(model, examples) -> dict:
 
 def update_indices(size: int, group_size: int, seed: int, start_update: int):
     """Repeat seeded shuffled epochs; resuming at an update restores the exact ordering."""
+    if size < 1 or group_size < 1:
+        raise ValueError("Update batches need at least one clip")  # otherwise this loops forever
     updates_per_epoch = math.ceil(size / group_size)
     epoch, offset = divmod(start_update, updates_per_epoch)
     while True:
