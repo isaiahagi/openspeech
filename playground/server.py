@@ -46,6 +46,8 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset
                  ".png": "image/png", ".ico": "image/x-icon"}
 
 
+# Everything is served locally; generated audio plays from a blob: URL.
+CONTENT_SECURITY_POLICY = "default-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
@@ -265,6 +267,8 @@ def make_handler(engine: Engine):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()

@@ -104,6 +104,22 @@ class ServerErrorTests(HTTPTestCase):
             status, _, data = self.request("GET", "/api/checkpoints")
         self.assertEqual((status, json.loads(data)["error"]), (500, "PermissionError: denied"))
 
+class StaticFileTests(HTTPTestCase):
+    def test_pages_are_served_with_restrictive_headers(self):
+        status, headers, body = self.request("GET", "/")
+        self.assertEqual(status, 200)
+        self.assertIn(b"OpenSpeech Playground", body)
+        self.assertIn("default-src 'self'", headers["Content-Security-Policy"])
+        self.assertEqual((headers["Referrer-Policy"], headers["X-Content-Type-Options"]), ("no-referrer", "nosniff"))
+        # The policy forbids inline code, so the page must not rely on any.
+        self.assertNotRegex(body.decode(), r"<script>|<style|\son\w+=|\sstyle=")
+
+    def test_only_listed_folders_and_types_are_served(self):
+        for path in ("/static/../server.py", "/static/%2e%2e", "/static/..", "/brand/../README.md",
+                     "/playground/server.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.request("GET", path)[0], 404)
+
 
 if __name__ == "__main__":
     unittest.main()
