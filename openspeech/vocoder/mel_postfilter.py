@@ -1,3 +1,9 @@
+"""A small time-local network that corrects predicted mels before the vocoder.
+
+It starts as an identity, each value moves by at most 1.25 in log-mel units,
+and saved weights are tied to one acoustic checkpoint.
+"""
+
 from pathlib import Path
 
 import torch
