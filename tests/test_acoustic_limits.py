@@ -26,6 +26,19 @@ class InputLimitTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too long"):
             self.model(torch.ones(1, 9, dtype=torch.long), torch.tensor([9]))
 
+class LengthRegulatorTests(unittest.TestCase):
+    def test_each_phone_is_repeated_for_its_duration_and_padded(self):
+        encoded = torch.arange(6, dtype=torch.float32).reshape(2, 3, 1)
+        frames, pad = LengthRegulator()(encoded, torch.tensor([[2, 0, 1], [1, 0, 0]]), max_frames=10)
+        self.assertEqual(frames[..., 0].tolist(), [[0, 0, 2], [3, 0, 0]])
+        self.assertEqual(pad.tolist(), [[False, False, False], [False, True, True]])
+
+    def test_empty_or_oversized_expansions_are_rejected(self):
+        encoded = torch.zeros(1, 2, 1)
+        for durations in ([[0, 0]], [[6, 5]]):
+            with self.assertRaisesRegex(ValueError, "frame limits"):
+                LengthRegulator()(encoded, torch.tensor(durations), max_frames=10)
+
 
 if __name__ == "__main__":
     unittest.main()
