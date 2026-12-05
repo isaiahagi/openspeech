@@ -69,6 +69,14 @@ class SynthesizePromptsArgumentTests(ScriptTestCase):
         arguments[arguments.index("--system") + 1] = "../escape"
         self.assert_cli_error(synthesize_prompts.main, arguments, "Invalid benchmark label")
 
+class ExportArgumentTests(ScriptTestCase):
+    def test_a_missing_source_checkpoint_is_reported(self):
+        from scripts import export_inference_checkpoint
+
+        self.assert_cli_error(export_inference_checkpoint.main,
+                              [self.root / "absent.pt", self.root / "out.pt"], "absent.pt")
+        self.assertFalse((self.root / "out.pt").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
