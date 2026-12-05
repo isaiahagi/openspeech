@@ -42,5 +42,20 @@ class PlaygroundTests(unittest.TestCase):
             self.engine.require(server.GENERATE_ESTIMATE_MIB, "generate")
 
 
+class OutsideRepositoryTests(unittest.TestCase):
+    def test_a_checkpoint_root_outside_the_repository_works(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            (root / "run").mkdir()
+            checkpoint = root / "run" / "step-00001.pt"
+            checkpoint.write_bytes(b"x")
+            engine = server.Engine(argparse.Namespace(
+                checkpoint_root=root, default_checkpoint_path=checkpoint, min_free_mib=0,
+                threads=1, idle_unload_minutes=5))
+            listed = engine.checkpoints()[0]["path"]
+            self.assertEqual(engine.resolve(listed), checkpoint)
+            self.assertEqual(engine.status()["default_checkpoint"], listed)
+
+
 if __name__ == "__main__":
     unittest.main()

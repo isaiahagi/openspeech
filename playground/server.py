@@ -52,6 +52,12 @@ def available_mib() -> float:
     return psutil.virtual_memory().available / 1024**2
 
 
+def display_path(path: Path) -> str:
+    """Repository-relative when possible; --checkpoint-root may also point elsewhere."""
+    resolved = path.resolve()
+    return resolved.relative_to(ROOT).as_posix() if resolved.is_relative_to(ROOT) else resolved.as_posix()
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -88,7 +94,7 @@ class Engine:
             if "hifigan" in path.parts:
                 continue
             stat = path.stat()
-            items.append({"path": path.resolve().relative_to(ROOT).as_posix(), "group": path.parent.name,
+            items.append({"path": display_path(path), "group": path.parent.name,
                           "name": path.stem, "mib": round(stat.st_size / 1024**2, 1),
                           "modified": stat.st_mtime, "selected": path.resolve() in chosen})
         return sorted(items, key=lambda item: (item["group"], item["name"]))
@@ -125,7 +131,7 @@ class Engine:
         from openspeech.vocoder.hifigan import HiFiGAN
 
         with self.lock:
-            if self.info and self.info["path"] == path.relative_to(ROOT).as_posix():
+            if self.info and self.info["path"] == display_path(path):
                 return self.info
             self._unload("replaced")
             self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
@@ -138,7 +144,7 @@ class Engine:
             model.load_state_dict(state["model"], strict=True)
             model.eval()
             info = {
-                "path": path.relative_to(ROOT).as_posix(), "name": path.stem, "group": path.parent.name,
+                "path": display_path(path), "name": path.stem, "group": path.parent.name,
                 "package_version": __version__, "checkpoint_version": state.get("version"),
                 "kind": state.get("kind"), "updates": state.get("updates"),
                 "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
@@ -201,7 +207,7 @@ class Engine:
 
     def status(self) -> dict:
         return {"loaded": self.info, "unloaded_reason": self.unloaded_reason,
-                "default_checkpoint": self.args.default_checkpoint_path.relative_to(ROOT).as_posix(),
+                "default_checkpoint": display_path(self.args.default_checkpoint_path),
                 "available_mib": round(available_mib()), "min_free_mib": self.args.min_free_mib,
                 "load_needs_mib": self.args.min_free_mib + LOAD_ESTIMATE_MIB,
                 "generate_needs_mib": self.args.min_free_mib + GENERATE_ESTIMATE_MIB,
@@ -326,7 +332,7 @@ def main() -> None:
     threading.Thread(target=engine.unload_when_idle, daemon=True).start()
     server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
     print(f"OpenSpeech Playground on http://{args.host}:{args.port}  "
-          f"(default {args.default_checkpoint_path.relative_to(ROOT)}; model loads on first use)", flush=True)
+          f"(default {display_path(args.default_checkpoint_path)}; model loads on first use)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
