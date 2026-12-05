@@ -17,7 +17,8 @@ class InputLimitTests(unittest.TestCase):
         self.phones = torch.tensor([[1, 2, 3]])
 
     def test_impossible_phone_lengths_are_rejected(self):
-        # A zero length would mask the whole sequence and silently produce NaNs.
+        # A length wider than the batch was silently accepted. Zero and negative lengths
+        # already failed later, in the length regulator, with an unrelated message.
         for length in (0, -1, 4):
             with self.subTest(length=length), self.assertRaisesRegex(ValueError, "Phone lengths"):
                 self.model(self.phones, torch.tensor([length]))
