@@ -272,7 +272,12 @@ def make_handler(engine: Engine):
             # Requiring a JSON body forces a CORS preflight, so other websites cannot drive the model.
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Send application/json"})
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:  # read(-1) would block until the client hangs up
+                return self.json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
             if length > 16_384:
                 return self.json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request too large"})
             try:
