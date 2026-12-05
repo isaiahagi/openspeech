@@ -45,6 +45,21 @@ phone PER against eSpeak phones) measure intelligibility, not naturalness. PER
 favors systems that share eSpeak's pronunciations. Naturalness needs the blind
 listening test.
 
+## Listening comparisons
+
+`scripts.make_listening_test` builds a five-scale rating kit. For a quicker
+"which one sounds better?" test between two systems, build a blind A/B kit from
+the same benchmark directory:
+
+```powershell
+python -m scripts.listening_ab build $B --output samples/ab-kit --systems openspeech-a10000 kokoro-af_heart
+python -m scripts.listening_ab score samples/ab-kit
+```
+
+Send listeners only the `kit` folder and keep `key.json` private. Put the
+returned `votes-*.json` files in `votes/` before scoring. With no votes the
+report says `pending`; it never reports an official Elo.
+
 ## Same-host comparison after training
 
 Let the trainer stop before timing competitors or loading both recognizers in
