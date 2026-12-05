@@ -121,6 +121,8 @@ class OpenSpeech(nn.Module):
                 raise ValueError("Pause limits require predicted durations, a silence ID, and a valid frame cap")
         if phones.size(1) > self.config.max_phonemes:
             raise ValueError("Phone sequence too long; shorten input text")
+        if (phone_lengths < 1).any() or (phone_lengths > phones.size(1)).any():
+            raise ValueError("Phone lengths must be between 1 and the padded sequence width")
         phone_pad = padding_mask(phone_lengths, phones.size(1))
         x = self.embedding(phones) * math.sqrt(self.config.hidden)
         x = (x + self.positional[:x.size(1)]).masked_fill(phone_pad.unsqueeze(-1), 0)
