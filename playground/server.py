@@ -302,6 +302,8 @@ def make_handler(engine: Engine):
             route = self.path.split("?", 1)[0]
             if route == "/":
                 self.file(STATIC / "index.html")
+            elif route == "/favicon.ico":
+                self.file(BRAND / "favicon.ico")
             elif re.fullmatch(r"/static/[\w.-]+", route):
                 self.file(STATIC / route.rsplit("/", 1)[1])
             elif re.fullmatch(r"/brand/[\w.-]+\.(svg|png|ico)", route):

@@ -114,6 +114,11 @@ class StaticFileTests(HTTPTestCase):
         # The policy forbids inline code, so the page must not rely on any.
         self.assertNotRegex(body.decode(), r"<script>|<style|\son\w+=|\sstyle=")
 
+    def test_the_default_favicon_path_serves_the_brand_icon(self):
+        status, headers, body = self.request("GET", "/favicon.ico")
+        self.assertEqual((status, headers["Content-Type"]), (200, "image/x-icon"))
+        self.assertEqual(body, (server.BRAND / "favicon.ico").read_bytes())
+
     def test_only_listed_folders_and_types_are_served(self):
         for path in ("/static/../server.py", "/static/%2e%2e", "/static/..", "/brand/../README.md",
                      "/playground/server.py"):
