@@ -9,7 +9,7 @@ from pathlib import Path
 import torch
 import yaml
 
-from openspeech.training.checkpoint import load_checkpoint
+from openspeech.training.checkpoint import load_checkpoint, save_checkpoint
 from scripts import train_quality
 from synthetic import tiny_config, write_cache
 
@@ -48,6 +48,18 @@ class QualityTrainerTests(unittest.TestCase):
         summary = json.loads((output / "session-00000.json").read_text(encoding="utf-8"))
         self.assertEqual((summary["stop_reason"], summary["session_updates"]), ("stop file requested", 0))
         self.assertEqual(list(output.glob("step-*.pt")), [])
+
+    def test_warm_start_records_its_source(self):
+        source = self.train("source", 1) / "step-00001.pt"
+        warm = load_checkpoint(self.train("warm", 1, init_from=source) / "step-00001.pt")
+        self.assertEqual(warm["initialized_from"]["updates"], 1)
+        self.assertEqual(warm["initialized_from"]["added_symbols"], [])
+
+    def test_warm_start_from_an_epoch_checkpoint_is_explained(self):
+        epoch = self.root / "epoch.pt"
+        save_checkpoint(epoch, {"epoch": 1, "model": {}})
+        with self.assertRaisesRegex(ValueError, "step-based training checkpoint"):
+            self.train("warm", 1, init_from=epoch)
 
 
 if __name__ == "__main__":
