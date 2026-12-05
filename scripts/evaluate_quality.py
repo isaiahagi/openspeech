@@ -60,8 +60,9 @@ def evaluate(args: argparse.Namespace) -> None:
     clips = json.loads(args.fixed.read_text(encoding="utf-8"))
     if clips.keys() != {"seen", "held_out"} or not any(clips.values()):
         raise ValueError("Evaluation list must include seen and held_out groups and at least one clip")
-    args.output.mkdir(parents=True, exist_ok=False)
     vocoder = HiFiGAN(args.vocoder, args.vocoder_config, config.audio)
+    # Create the folder only once the inputs load, so a failed start can be rerun as is.
+    args.output.mkdir(parents=True, exist_ok=False)
     process = psutil.Process()
     rows = []
     pending = []
