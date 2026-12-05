@@ -55,6 +55,10 @@ async function refreshStatus() {
   try {
     const status = await (await fetch("/api/status")).json();
     renderInfo(status.loaded, status);
+    if (status.max_text) {
+      text.maxLength = status.max_text;
+      updateCount();
+    }
     const needs = status.loaded ? status.generate_needs_mib : status.load_needs_mib;
     const ok = status.available_mib >= needs;
     $("memory").textContent =
