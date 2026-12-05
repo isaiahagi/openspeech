@@ -1,3 +1,9 @@
+"""Find where a position in the text falls in the phone sequence of the whole sentence.
+
+eSpeak pronounces words differently in context, so a boundary is only reported
+when phonemizing the two sides separately yields the same IPA string.
+"""
+
 from collections.abc import Callable
 
 

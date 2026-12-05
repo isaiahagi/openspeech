@@ -1,3 +1,9 @@
+"""Opt-in: add one pause at a safe clause boundary in long narration.
+
+Questions, exclamations and sentences under 20 words are left alone. Returns
+None whenever no boundary can be inserted without changing a pronunciation.
+"""
+
 import re
 from collections.abc import Callable
 
