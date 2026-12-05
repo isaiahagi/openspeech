@@ -1,8 +1,12 @@
+import json
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 
-from scripts.prepare_corpus import append, read_decisions
+from scripts.prepare_corpus import append, read_decisions, verify
 
 
 class DecisionLogTests(unittest.TestCase):
@@ -24,6 +28,19 @@ class DecisionLogTests(unittest.TestCase):
             self.assertEqual(read_decisions(log), {})
             append(log, {"id": "LJ001-0001", "status": "accepted"})
             self.assertEqual(list(read_decisions(log)), ["LJ001-0001"])
+
+
+class VerifyTests(unittest.TestCase):
+    def test_report_is_written_when_no_clip_is_usable(self):
+        with tempfile.TemporaryDirectory() as folder:
+            dataset = Path(folder) / "LJSpeech-1.1"
+            (dataset / "wavs").mkdir(parents=True)
+            (dataset / "metadata.csv").write_text("LJ001-0001|a|a\n", encoding="utf-8")
+            with redirect_stdout(StringIO()), self.assertRaisesRegex(SystemExit, "13,100"):
+                verify(SimpleNamespace(dataset=dataset, archive=None))
+            report = json.loads((Path(folder) / "integrity.json").read_text(encoding="utf-8"))
+        self.assertIsNone(report["duration_range_seconds"])
+        self.assertIn("unreadable audio", report["rejected"]["LJ001-0001"])
 
 
 if __name__ == "__main__":

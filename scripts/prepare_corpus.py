@@ -124,7 +124,7 @@ def verify(args) -> None:
         "missing_wavs": sorted(seen - wavs), "valid_clips": len(durations),
         "valid_seconds": sum(durations.values()), "rejected": rejected,
         "clips_with_full_scale_samples": clipped,
-        "duration_range_seconds": [min(durations.values()), max(durations.values())],
+        "duration_range_seconds": [min(durations.values()), max(durations.values())] if durations else None,
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{len(rows)} rows, {len(wavs)} WAVs, {len(durations)} valid "
