@@ -21,6 +21,7 @@ function setBusy(button, busy, label) {
 
 function updateCount() {
   $("count").textContent = `${text.value.length} / ${text.maxLength}`;
+  if (!generate.classList.contains("busy")) generate.disabled = !text.value.trim();
 }
 
 function renderInfo(info, status) {
@@ -156,6 +157,7 @@ async function synthesize() {
     showError(error.message);
   } finally {
     setBusy(generate, false, "Generate speech");
+    updateCount();
     refreshStatus();
   }
 }
