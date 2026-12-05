@@ -5,8 +5,10 @@ import json
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from io import StringIO
 from pathlib import Path
 from unittest import mock
 
@@ -86,6 +88,15 @@ class HostHeaderTests(HTTPTestCase):
     def test_a_server_bound_for_a_container_accepts_any_name(self):
         self.assertTrue(server.host_allowed("space.example", "0.0.0.0", []))
         self.assertFalse(server.host_allowed("[not-an-address", "127.0.0.1", []))
+
+class ServerErrorTests(HTTPTestCase):
+    def test_unexpected_synthesis_errors_are_logged_with_a_traceback(self):
+        console = StringIO()
+        with mock.patch.object(self.engine, "synthesize", side_effect=KeyError("boom")), \
+                redirect_stderr(console):
+            status, payload = self.post("/api/synthesize", b'{"text": "hi"}')
+        self.assertEqual((status, payload["error"]), (500, "KeyError: 'boom'"))
+        self.assertIn("Traceback", console.getvalue())
 
 
 if __name__ == "__main__":

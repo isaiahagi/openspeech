@@ -24,6 +24,7 @@ import re
 import sys
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -336,6 +337,7 @@ def make_handler(engine: Engine):
             except (ValueError, json.JSONDecodeError) as error:
                 self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             except Exception as error:  # surface, don't crash the server
+                traceback.print_exc()  # the response carries one line; keep the cause in the console
                 self.json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(error).__name__}: {error}"})
 
     return Handler
