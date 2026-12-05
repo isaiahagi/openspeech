@@ -68,6 +68,25 @@ class RequestBodyTests(HTTPTestCase):
                     self.assertEqual((status, payload["error"]), (400, "'text' must be a string"))
         synthesize.assert_not_called()
 
+class HostHeaderTests(HTTPTestCase):
+    allow_host = ("Demo.Example",)
+
+    def test_a_rebound_domain_cannot_reach_the_server(self):
+        for method in ("GET", "POST"):
+            with self.subTest(method=method):
+                status, _, _ = self.request(method, "/api/status", b"{}" if method == "POST" else None,
+                                            {"Host": "attacker.example:7860"})
+                self.assertEqual(status, 403)
+
+    def test_loopback_names_and_allowed_hosts_work(self):
+        for host in ("127.0.0.1:7860", "localhost", "[::1]:7860", "demo.example"):
+            with self.subTest(host=host):
+                self.assertEqual(self.request("GET", "/api/status", headers={"Host": host})[0], 200)
+
+    def test_a_server_bound_for_a_container_accepts_any_name(self):
+        self.assertTrue(server.host_allowed("space.example", "0.0.0.0", []))
+        self.assertFalse(server.host_allowed("[not-an-address", "127.0.0.1", []))
+
 
 if __name__ == "__main__":
     unittest.main()

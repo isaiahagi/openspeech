@@ -27,6 +27,7 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 import psutil
@@ -42,6 +43,9 @@ GENERATE_ESTIMATE_MIB = 250   # activations for a long sentence
 CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
                  ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml",
                  ".png": "image/png", ".ico": "image/x-icon"}
+
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 
 class MemoryTooLow(RuntimeError):
@@ -232,7 +236,21 @@ def text_field(body: dict, name: str) -> str:
     return value
 
 
+def host_allowed(header: str, bind: str, extra: list[str]) -> bool:
+    """Block DNS rebinding: a loopback server only answers to loopback names."""
+    if bind not in LOOPBACK_HOSTS:
+        return True
+    try:
+        name = urlsplit(f"//{header}").hostname
+    except ValueError:
+        return False
+    return name in LOOPBACK_HOSTS | {value.lower() for value in extra}
+
+
 def make_handler(engine: Engine):
+    bind = getattr(engine.args, "host", "127.0.0.1")
+    extra = getattr(engine.args, "allow_host", [])
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenSpeechPlayground"
 
@@ -260,7 +278,15 @@ def make_handler(engine: Engine):
             else:
                 self.send(HTTPStatus.OK, path.read_bytes(), CONTENT_TYPES[path.suffix])
 
+        def rejected_host(self) -> bool:
+            if host_allowed(self.headers.get("Host", ""), bind, extra):
+                return False
+            self.json(HTTPStatus.FORBIDDEN, {"error": "Unrecognized Host header; see --allow-host"})
+            return True
+
         def do_GET(self) -> None:
+            if self.rejected_host():
+                return
             route = self.path.split("?", 1)[0]
             if route == "/":
                 self.file(STATIC / "index.html")
@@ -276,6 +302,8 @@ def make_handler(engine: Engine):
                 self.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
         def do_POST(self) -> None:
+            if self.rejected_host():
+                return
             # Requiring a JSON body forces a CORS preflight, so other websites cannot drive the model.
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Send application/json"})
@@ -326,6 +354,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1",
                         help="Bind address; keep 127.0.0.1 locally (0.0.0.0 only inside a container)")
+    parser.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                        help="Extra Host name to accept on a loopback server, e.g. a tunnel domain")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints")
     parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the newest selected.json)")
