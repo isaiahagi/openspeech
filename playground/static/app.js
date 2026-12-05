@@ -126,7 +126,7 @@ async function synthesize() {
     $("player").src = audioUrl;
     $("gen-time").textContent = `${meta.generation_seconds.toFixed(2)} s`;
     $("audio-len").textContent = `${meta.audio_seconds.toFixed(2)} s`;
-    $("rtf").textContent = meta.rtf.toFixed(3);
+    $("rtf").textContent = meta.rtf == null ? "—" : meta.rtf.toFixed(3);
     const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
     const name = meta.checkpoint.split("/").slice(-2).join("-").replace(/\.pt$/, "");
     $("download").href = audioUrl;
