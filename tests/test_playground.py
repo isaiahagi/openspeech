@@ -4,7 +4,10 @@ import argparse
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
+
+import torch
 
 from playground import server
 
@@ -55,6 +58,26 @@ class ScanRaceTests(unittest.TestCase):
         gone = server.ROOT / "checkpoints" / "run" / "removed-meanwhile.pt"
         root = mock.Mock(rglob=lambda pattern: [gone] if pattern == "*.pt" else [])
         self.assertEqual(server.Engine(argparse.Namespace(checkpoint_root=root)).checkpoints(), [])
+
+
+class ConcurrentUnloadTests(unittest.TestCase):
+    def test_an_unload_while_the_wav_is_encoded_does_not_break_the_response(self):
+        engine = server.Engine(argparse.Namespace(min_free_mib=0))
+        engine.model = lambda ids, lengths: {"mel": torch.zeros(1, 4, 80)}
+        engine.vocoder = SimpleNamespace(synthesize=lambda mel: torch.zeros(1024))
+        engine.audio = SimpleNamespace(sample_rate=22050)
+        engine.config = SimpleNamespace(max_phonemes=16)
+        engine.info = {"path": "checkpoints/run/step.pt"}
+        write = server.sf.write
+
+        def unload_then_write(*args, **kwargs):
+            engine._unload("manual")
+            write(*args, **kwargs)
+
+        with mock.patch.object(server.sf, "write", unload_then_write), \
+                mock.patch("scripts.inference.prepare_input", return_value=[1, 2, 1]):
+            audio, meta = engine.synthesize("hello")
+        self.assertEqual((audio[:4], meta["checkpoint"]), (b"RIFF", "checkpoints/run/step.pt"))
 
 
 class OutsideRepositoryTests(unittest.TestCase):

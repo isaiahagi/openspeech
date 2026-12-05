@@ -128,6 +128,11 @@ class Engine:
         gc.collect()
 
     def load(self, path: Path) -> dict:
+        with self.lock:
+            return self._load(path)
+
+    def _load(self, path: Path) -> dict:
+        """Load a checkpoint. The caller holds the lock."""
         import torch
         from openspeech import __version__
         from openspeech.config import AudioConfig, ModelConfig
@@ -136,41 +141,40 @@ class Engine:
         from openspeech.training.checkpoint import load_checkpoint
         from openspeech.vocoder.hifigan import HiFiGAN
 
-        with self.lock:
-            if self.info and self.info["path"] == display_path(path):
-                return self.info
-            self._unload("replaced")
-            self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
-            torch.set_num_threads(self.args.threads)
-            state = load_checkpoint(path)
-            audio = AudioConfig(**state["config"]["audio"])
-            config = ModelConfig(**state["config"]["model"])
-            vocabulary = Vocabulary(state["vocabulary"])
-            model = OpenSpeech(config, len(vocabulary.symbols), audio.n_mels)
-            model.load_state_dict(state["model"], strict=True)
-            model.eval()
-            info = {
-                "path": display_path(path), "name": path.stem, "group": path.parent.name,
-                "package_version": __version__, "checkpoint_version": state.get("version"),
-                "kind": state.get("kind"), "updates": state.get("updates"),
-                "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
-                "training_clips": len(state.get("training_ids") or []) or None,
-                "vocabulary_size": len(vocabulary.symbols),
-                "acoustic_parameters": sum(p.numel() for p in model.parameters()),
-                "sample_rate": audio.sample_rate, "sha256": sha256(path),
-                "selected": path.resolve() in self.selected_paths(),
-            }
-            del state
-            vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
-            info["vocoder"] = f"HiFi-GAN {vocoder.variant} (22.05 kHz)"
-            info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
-            if self.phonemize is None:
-                self.phonemize = EnglishPhonemizer(expand=True)
-            self.model, self.vocoder, self.vocabulary, self.config, self.audio = (
-                model, vocoder, vocabulary, config, audio)
-            self.info, self.unloaded_reason, self.last_used = info, None, time.monotonic()
-            gc.collect()
-            return info
+        if self.info and self.info["path"] == display_path(path):
+            return self.info
+        self._unload("replaced")
+        self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
+        torch.set_num_threads(self.args.threads)
+        state = load_checkpoint(path)
+        audio = AudioConfig(**state["config"]["audio"])
+        config = ModelConfig(**state["config"]["model"])
+        vocabulary = Vocabulary(state["vocabulary"])
+        model = OpenSpeech(config, len(vocabulary.symbols), audio.n_mels)
+        model.load_state_dict(state["model"], strict=True)
+        model.eval()
+        info = {
+            "path": display_path(path), "name": path.stem, "group": path.parent.name,
+            "package_version": __version__, "checkpoint_version": state.get("version"),
+            "kind": state.get("kind"), "updates": state.get("updates"),
+            "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
+            "training_clips": len(state.get("training_ids") or []) or None,
+            "vocabulary_size": len(vocabulary.symbols),
+            "acoustic_parameters": sum(p.numel() for p in model.parameters()),
+            "sample_rate": audio.sample_rate, "sha256": sha256(path),
+            "selected": path.resolve() in self.selected_paths(),
+        }
+        del state
+        vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
+        info["vocoder"] = f"HiFi-GAN {vocoder.variant} (22.05 kHz)"
+        info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
+        if self.phonemize is None:
+            self.phonemize = EnglishPhonemizer(expand=True)
+        self.model, self.vocoder, self.vocabulary, self.config, self.audio = (
+            model, vocoder, vocabulary, config, audio)
+        self.info, self.unloaded_reason, self.last_used = info, None, time.monotonic()
+        gc.collect()
+        return info
 
     def synthesize(self, text: str) -> tuple[bytes, dict]:
         import torch
@@ -181,11 +185,9 @@ class Engine:
             raise ValueError("Enter some text")
         if len(text) > MAX_TEXT:
             raise ValueError(f"Keep text under {MAX_TEXT} characters")
-        if self.info is None:
-            self.load(self.args.default_checkpoint_path)
-        with self.lock:
+        with self.lock:  # held from load to metadata, so nothing can unload the model in between
             if self.model is None:
-                raise RuntimeError("The model was unloaded; generate again to reload it")
+                self._load(self.args.default_checkpoint_path)
             self.require(GENERATE_ESTIMATE_MIB, "generate speech")
             started = time.perf_counter()
             with torch.inference_mode():
@@ -194,12 +196,13 @@ class Engine:
                 wave = self.vocoder.synthesize(mel).clamp(-1, 1).numpy()
             seconds = time.perf_counter() - started
             self.last_used = time.monotonic()
+            sample_rate, checkpoint = self.audio.sample_rate, self.info["path"]
         buffer = io.BytesIO()
-        sf.write(buffer, wave.astype(np.float32), self.audio.sample_rate, format="WAV", subtype="PCM_16")
-        duration = len(wave) / self.audio.sample_rate
+        sf.write(buffer, wave.astype(np.float32), sample_rate, format="WAV", subtype="PCM_16")
+        duration = len(wave) / sample_rate
         return buffer.getvalue(), {"generation_seconds": seconds, "audio_seconds": duration,
                                    "rtf": seconds / duration if duration else None,
-                                   "phones": len(ids) - 2, "checkpoint": self.info["path"]}
+                                   "phones": len(ids) - 2, "checkpoint": checkpoint}
 
     def unload_when_idle(self) -> None:
         while True:
