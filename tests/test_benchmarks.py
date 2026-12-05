@@ -232,3 +232,19 @@ class PairedTests(unittest.TestCase):
         candidate[0]["text"] = "different"
         with self.assertRaisesRegex(ValueError, "metadata differs"):
             paired_deltas(baseline, candidate, draws=100, seed=42)
+
+class PromptFileTests(unittest.TestCase):
+    def test_incomplete_or_unselected_prompt_files_are_rejected(self):
+        good = {"id": "a", "text": "hi", "set": "dev", "category": "short"}
+        broken = [[], {"prompts": []}, {"prompts": ["text"]}, {"prompts": [good | {"set": "train"}]},
+                  {"prompts": [good | {"text": " "}]}, {"prompts": [{"id": "a", "set": "dev"}]}]
+        with TemporaryDirectory() as work:
+            path = Path(work) / "prompts.json"
+            for payload in broken:
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(payload=str(payload)[:50]), self.assertRaises(ValueError):
+                    load_prompts(path, ["dev"])
+            path.write_text(json.dumps({"prompts": [good]}), encoding="utf-8")
+            self.assertEqual(load_prompts(path, ["dev"]), [good])
+            with self.assertRaisesRegex(ValueError, "No prompts in sets"):
+                load_prompts(path, ["final"])
