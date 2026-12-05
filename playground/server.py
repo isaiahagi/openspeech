@@ -225,6 +225,13 @@ class Engine:
                 "idle_unload_minutes": self.args.idle_unload_minutes}
 
 
+def text_field(body: dict, name: str) -> str:
+    value = body.get(name, "")
+    if not isinstance(value, str):
+        raise ValueError(f"'{name}' must be a string")
+    return value
+
+
 def make_handler(engine: Engine):
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenSpeechPlayground"
@@ -285,9 +292,9 @@ def make_handler(engine: Engine):
                 if not isinstance(body, dict):
                     raise ValueError("Send a JSON object")
                 if self.path == "/api/load":
-                    self.json(HTTPStatus.OK, engine.load(engine.resolve(str(body.get("checkpoint", "")))))
+                    self.json(HTTPStatus.OK, engine.load(engine.resolve(text_field(body, "checkpoint"))))
                 elif self.path == "/api/synthesize":
-                    audio, meta = engine.synthesize(str(body.get("text", "")))
+                    audio, meta = engine.synthesize(text_field(body, "text"))
                     self.send(HTTPStatus.OK, audio, "audio/wav",
                               {"X-OpenSpeech-Meta": json.dumps(meta)})
                 elif self.path == "/api/unload":

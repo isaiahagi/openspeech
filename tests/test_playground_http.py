@@ -60,6 +60,14 @@ class RequestBodyTests(HTTPTestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.post("/api/synthesize", body)[0], 400)
 
+    def test_null_or_numeric_text_is_not_read_aloud(self):
+        with mock.patch.object(self.engine, "synthesize") as synthesize:
+            for body in (b'{"text": null}', b'{"text": 12}', b'{"text": ["a"]}'):
+                with self.subTest(body=body):
+                    status, payload = self.post("/api/synthesize", body)
+                    self.assertEqual((status, payload["error"]), (400, "'text' must be a string"))
+        synthesize.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
