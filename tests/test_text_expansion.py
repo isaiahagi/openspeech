@@ -1,6 +1,6 @@
 import unittest
 
-from openspeech.tokenizer.normalize import expand_text
+from openspeech.tokenizer.normalize import expand_text, two_digit, year_words
 
 
 class CurrencyExpansionTests(unittest.TestCase):
@@ -27,6 +27,22 @@ class PhoneNumberTests(unittest.TestCase):
 
     def test_seven_digit_numbers_are_unchanged_in_behavior(self):
         self.assertEqual(expand_text("Dial 867-5309"), "Dial eight six seven, five three zero nine")
+
+
+class YearBoundaryTests(unittest.TestCase):
+    def test_century_and_decade_readings(self):
+        for year, words in ((1100, "eleven hundred"), (1900, "nineteen hundred"), (2009, "two thousand nine"),
+                            (2010, "twenty ten"), (2099, "twenty ninety-nine")):
+            with self.subTest(year=year):
+                self.assertEqual(year_words(year), words)
+
+    def test_values_outside_the_supported_range_are_rejected(self):
+        for year in (1099, 2100):
+            with self.assertRaises(ValueError):
+                year_words(year)
+        for value in (-1, 100):
+            with self.assertRaises(ValueError):
+                two_digit(value)
 
 
 if __name__ == "__main__":
