@@ -77,6 +77,15 @@ class ExportArgumentTests(ScriptTestCase):
                               [self.root / "absent.pt", self.root / "out.pt"], "absent.pt")
         self.assertFalse((self.root / "out.pt").exists())
 
+class CompareBenchmarkTests(ScriptTestCase):
+    def test_missing_or_unrelated_csv_is_reported(self):
+        from scripts import compare_benchmark
+
+        options = ["--baseline", "a", "--candidates", "b"]
+        self.assert_cli_error(compare_benchmark.main, [self.root / "absent.csv", *options], "Cannot read results")
+        self.assert_cli_error(compare_benchmark.main, [self.file("other.csv", "x,y\n1,2\n"), *options],
+                              "missing column")
+
 
 if __name__ == "__main__":
     unittest.main()
