@@ -117,5 +117,15 @@ class PromptLeakageCommandTests(ScriptTestCase):
                               ["--prompts", prompts, "--dataset", self.root / "absent"], "metadata.csv")
 
 
+class CompetitorCommandTests(ScriptTestCase):
+    def test_missing_weights_point_to_the_setup_notes(self):
+        from benchmarks import synth_competitor
+
+        with patch.object(synth_competitor, "ROOT", self.root):
+            for system in ("piper-ljspeech-medium", "kokoro-af_heart"):
+                self.assert_cli_error(synth_competitor.main, ["--system", system, "--output", self.root / "b"],
+                                      "benchmarks/README.md")
+
+
 if __name__ == "__main__":
     unittest.main()
