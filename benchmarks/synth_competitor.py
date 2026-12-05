@@ -112,6 +112,8 @@ def main() -> None:
     parser.add_argument("--sets", nargs="+", default=["showcase", "dev"], choices=["showcase", "dev", "final"])
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error("--threads must be positive")
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     started = perf_counter()
     family, _, variant = args.system.partition("-")

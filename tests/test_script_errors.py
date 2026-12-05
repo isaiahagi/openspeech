@@ -127,5 +127,12 @@ class CompetitorCommandTests(ScriptTestCase):
                                       "benchmarks/README.md")
 
 
+    def test_thread_count_must_be_positive(self):
+        from benchmarks import synth_competitor
+
+        self.assert_cli_error(synth_competitor.main, ["--system", "piper-ljspeech-medium", "--output",
+                                                      self.root / "b", "--threads", "0"], "--threads")
+
+
 if __name__ == "__main__":
     unittest.main()
