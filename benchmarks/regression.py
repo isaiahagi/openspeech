@@ -1,3 +1,5 @@
+"""Check word errors against pinned budgets on an unchanged prompt set."""
+
 from benchmarks.common import validate_prompt_ids
 
 

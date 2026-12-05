@@ -46,3 +46,13 @@ competitors/
 
 # Hugging Face Space staging weights (uploaded to the Space, never committed)
 deploy/huggingface-space/weights/
+
+# Outputs of the commands in README.md and benchmarks/README.md
+/benchmark/
+/listening-kit/
+
+# Temporary and control files left by interrupted runs
+*.tmp
+*.download
+.train-with-audio.lock
+stop.request

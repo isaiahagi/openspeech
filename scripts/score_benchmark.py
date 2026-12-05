@@ -181,8 +181,10 @@ def main() -> None:
     for result in table:
         a = result["all"]
         per = f"{a['per']:.1%}" if a["per"] is not None else "n/a"
+        peak = result["peak_process_ram_mib"]
+        ram = f"{peak:.0f} MiB" if peak is not None else "n/a"
         print(f"{result['system']:28s} WER {a['wer']:.1%}  CER {a['cer']:.1%}  PER {per}  "
-              f"RTF {a['aggregate_rtf']:.3f}  RAM {result['peak_process_ram_mib']:.0f} MiB")
+              f"RTF {a['aggregate_rtf']:.3f}  RAM {ram}")
 
 
 if __name__ == "__main__":

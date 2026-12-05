@@ -67,11 +67,12 @@ after a period without visitors and wake in under a minute.
 ## Updating to a newer checkpoint
 
 ```powershell
-python -m scripts.export_inference_checkpoint checkpoints/phase-b/step-05000.pt deploy/huggingface-space/weights/openspeech-a10000.pt --overwrite
+python -m scripts.export_inference_checkpoint checkpoints/phase-b/step-06000.pt deploy/huggingface-space/weights/openspeech-a10000.pt --overwrite
 ```
 
 Keep that file name, or change the two references in the `Dockerfile`. Then
-upload `weights/` again. To pick up newer playground code, change
+upload `weights/` again, and update the checkpoint description and error rates
+in `deploy/huggingface-space/README.md` to match what you uploaded. To pick up newer playground code, change
 `OPENSPEECH_COMMIT` in the `Dockerfile` to a pushed commit.
 
 ## Notes

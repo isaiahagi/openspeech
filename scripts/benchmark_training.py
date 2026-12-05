@@ -33,6 +33,8 @@ def run(train_set, lengths, config, threads: int, layout: str, value: int, updat
         batches = [rng.choice(len(train_set), value, replace=False).tolist() for _ in range(updates + 2)]
     else:
         batches = bucket_batches(lengths, value, 0, 0)[:updates + 2]
+    if len(batches) < 3:
+        raise ValueError(f"{layout} {value}: need at least 3 batches (2 warm-up, 1 timed), got {len(batches)}")
     timings, frames, padded = [], 0, 0
     process = psutil.Process()
     for step, ids in enumerate(batches):
@@ -62,6 +64,8 @@ def main() -> None:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--updates", type=int, default=12)
     args = parser.parse_args()
+    if args.updates < 1:
+        parser.error("--updates must be positive")
     config = load_config(args.config)
     manifest, _ = load_manifest(args.cache, config)
     train_set = CachedSpeech(args.cache, manifest, "train", config)
@@ -73,7 +77,10 @@ def main() -> None:
             (6, "bucket", 4000), (8, "bucket", 4000), (6, "bucket", 8000), (8, "bucket", 8000)]
     results = []
     for threads, layout, value in grid:
-        result = run(train_set, lengths, config, threads, layout, value, args.updates)
+        try:
+            result = run(train_set, lengths, config, threads, layout, value, args.updates)
+        except ValueError as error:
+            parser.error(str(error))
         results.append(result)
         print(json.dumps(result), flush=True)
     args.output.parent.mkdir(parents=True, exist_ok=True)

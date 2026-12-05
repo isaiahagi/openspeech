@@ -20,13 +20,16 @@ import gc
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import numpy as np
 import psutil
@@ -44,6 +47,11 @@ CONTENT_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset
                  ".png": "image/png", ".ico": "image/x-icon"}
 
 
+# Everything is served locally; generated audio plays from a blob: URL.
+CONTENT_SECURITY_POLICY = "default-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'"
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
 class MemoryTooLow(RuntimeError):
     pass
 
@@ -52,12 +60,26 @@ def available_mib() -> float:
     return psutil.virtual_memory().available / 1024**2
 
 
+def display_path(path: Path) -> str:
+    """Repository-relative when possible; --checkpoint-root may also point elsewhere."""
+    resolved = path.resolve()
+    return resolved.relative_to(ROOT).as_posix() if resolved.is_relative_to(ROOT) else resolved.as_posix()
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
         for block in iter(lambda: stream.read(1 << 20), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def read_selection(marker: Path) -> Path | None:
+    """The checkpoint named by a selected.json, or None if the file is unusable."""
+    try:
+        return (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
 
 
 class Engine:
@@ -73,13 +95,8 @@ class Engine:
 
     # --- discovery -------------------------------------------------------------------------
     def selected_paths(self) -> set[Path]:
-        chosen = set()
-        for marker in self.args.checkpoint_root.rglob("selected.json"):
-            try:
-                chosen.add((ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve())
-            except (OSError, ValueError, KeyError):
-                continue
-        return chosen
+        markers = self.args.checkpoint_root.rglob("selected.json")
+        return {path for path in map(read_selection, markers) if path is not None}
 
     def checkpoints(self) -> list[dict]:
         chosen = self.selected_paths()
@@ -87,8 +104,11 @@ class Engine:
         for path in self.args.checkpoint_root.rglob("*.pt"):
             if "hifigan" in path.parts:
                 continue
-            stat = path.stat()
-            items.append({"path": path.resolve().relative_to(ROOT).as_posix(), "group": path.parent.name,
+            try:
+                stat = path.stat()
+            except OSError:  # removed or replaced while a trainer was saving
+                continue
+            items.append({"path": display_path(path), "group": path.parent.name,
                           "name": path.stem, "mib": round(stat.st_size / 1024**2, 1),
                           "modified": stat.st_mtime, "selected": path.resolve() in chosen})
         return sorted(items, key=lambda item: (item["group"], item["name"]))
@@ -116,6 +136,11 @@ class Engine:
         gc.collect()
 
     def load(self, path: Path) -> dict:
+        with self.lock:
+            return self._load(path)
+
+    def _load(self, path: Path) -> dict:
+        """Load a checkpoint. The caller holds the lock."""
         import torch
         from openspeech import __version__
         from openspeech.config import AudioConfig, ModelConfig
@@ -124,41 +149,40 @@ class Engine:
         from openspeech.training.checkpoint import load_checkpoint
         from openspeech.vocoder.hifigan import HiFiGAN
 
-        with self.lock:
-            if self.info and self.info["path"] == path.relative_to(ROOT).as_posix():
-                return self.info
-            self._unload("replaced")
-            self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
-            torch.set_num_threads(self.args.threads)
-            state = load_checkpoint(path)
-            audio = AudioConfig(**state["config"]["audio"])
-            config = ModelConfig(**state["config"]["model"])
-            vocabulary = Vocabulary(state["vocabulary"])
-            model = OpenSpeech(config, len(vocabulary.symbols), audio.n_mels)
-            model.load_state_dict(state["model"], strict=True)
-            model.eval()
-            info = {
-                "path": path.relative_to(ROOT).as_posix(), "name": path.stem, "group": path.parent.name,
-                "package_version": __version__, "checkpoint_version": state.get("version"),
-                "kind": state.get("kind"), "updates": state.get("updates"),
-                "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
-                "training_clips": len(state.get("training_ids") or []) or None,
-                "vocabulary_size": len(vocabulary.symbols),
-                "acoustic_parameters": sum(p.numel() for p in model.parameters()),
-                "sample_rate": audio.sample_rate, "sha256": sha256(path),
-                "selected": path.resolve() in self.selected_paths(),
-            }
-            del state
-            vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
-            info["vocoder"] = f"HiFi-GAN {vocoder.variant} (22.05 kHz)"
-            info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
-            if self.phonemize is None:
-                self.phonemize = EnglishPhonemizer(expand=True)
-            self.model, self.vocoder, self.vocabulary, self.config, self.audio = (
-                model, vocoder, vocabulary, config, audio)
-            self.info, self.unloaded_reason, self.last_used = info, None, time.monotonic()
-            gc.collect()
-            return info
+        if self.info and self.info["path"] == display_path(path):
+            return self.info
+        self._unload("replaced")
+        self.require(LOAD_ESTIMATE_MIB, "load a checkpoint")
+        torch.set_num_threads(self.args.threads)
+        state = load_checkpoint(path)
+        audio = AudioConfig(**state["config"]["audio"])
+        config = ModelConfig(**state["config"]["model"])
+        vocabulary = Vocabulary(state["vocabulary"])
+        model = OpenSpeech(config, len(vocabulary.symbols), audio.n_mels)
+        model.load_state_dict(state["model"], strict=True)
+        model.eval()
+        info = {
+            "path": display_path(path), "name": path.stem, "group": path.parent.name,
+            "package_version": __version__, "checkpoint_version": state.get("version"),
+            "kind": state.get("kind"), "updates": state.get("updates"),
+            "initialized_from": (state.get("initialized_from") or {}).get("checkpoint"),
+            "training_clips": len(state.get("training_ids") or []) or None,
+            "vocabulary_size": len(vocabulary.symbols),
+            "acoustic_parameters": sum(p.numel() for p in model.parameters()),
+            "sample_rate": audio.sample_rate, "sha256": sha256(path),
+            "selected": path.resolve() in self.selected_paths(),
+        }
+        del state
+        vocoder = HiFiGAN(self.args.vocoder, self.args.vocoder_config, audio)
+        info["vocoder"] = f"HiFi-GAN {vocoder.variant} (22.05 kHz)"
+        info["vocoder_parameters"] = sum(t.numel() for t in vocoder.generator.state_dict().values())
+        if self.phonemize is None:
+            self.phonemize = EnglishPhonemizer(expand=True)
+        self.model, self.vocoder, self.vocabulary, self.config, self.audio = (
+            model, vocoder, vocabulary, config, audio)
+        self.info, self.unloaded_reason, self.last_used = info, None, time.monotonic()
+        gc.collect()
+        return info
 
     def synthesize(self, text: str) -> tuple[bytes, dict]:
         import torch
@@ -169,11 +193,9 @@ class Engine:
             raise ValueError("Enter some text")
         if len(text) > MAX_TEXT:
             raise ValueError(f"Keep text under {MAX_TEXT} characters")
-        if self.info is None:
-            self.load(self.args.default_checkpoint_path)
-        with self.lock:
+        with self.lock:  # held from load to metadata, so nothing can unload the model in between
             if self.model is None:
-                raise RuntimeError("The model was unloaded; generate again to reload it")
+                self._load(self.args.default_checkpoint_path)
             self.require(GENERATE_ESTIMATE_MIB, "generate speech")
             started = time.perf_counter()
             with torch.inference_mode():
@@ -182,12 +204,13 @@ class Engine:
                 wave = self.vocoder.synthesize(mel).clamp(-1, 1).numpy()
             seconds = time.perf_counter() - started
             self.last_used = time.monotonic()
+            sample_rate, checkpoint = self.audio.sample_rate, self.info["path"]
         buffer = io.BytesIO()
-        sf.write(buffer, wave.astype(np.float32), self.audio.sample_rate, format="WAV", subtype="PCM_16")
-        duration = len(wave) / self.audio.sample_rate
+        sf.write(buffer, wave.astype(np.float32), sample_rate, format="WAV", subtype="PCM_16")
+        duration = len(wave) / sample_rate
         return buffer.getvalue(), {"generation_seconds": seconds, "audio_seconds": duration,
                                    "rtf": seconds / duration if duration else None,
-                                   "phones": len(ids) - 2, "checkpoint": self.info["path"]}
+                                   "phones": len(ids) - 2, "checkpoint": checkpoint}
 
     def unload_when_idle(self) -> None:
         while True:
@@ -201,7 +224,7 @@ class Engine:
 
     def status(self) -> dict:
         return {"loaded": self.info, "unloaded_reason": self.unloaded_reason,
-                "default_checkpoint": self.args.default_checkpoint_path.relative_to(ROOT).as_posix(),
+                "default_checkpoint": display_path(self.args.default_checkpoint_path),
                 "available_mib": round(available_mib()), "min_free_mib": self.args.min_free_mib,
                 "load_needs_mib": self.args.min_free_mib + LOAD_ESTIMATE_MIB,
                 "generate_needs_mib": self.args.min_free_mib + GENERATE_ESTIMATE_MIB,
@@ -210,7 +233,28 @@ class Engine:
                 "idle_unload_minutes": self.args.idle_unload_minutes}
 
 
+def text_field(body: dict, name: str) -> str:
+    value = body.get(name, "")
+    if not isinstance(value, str):
+        raise ValueError(f"'{name}' must be a string")
+    return value
+
+
+def host_allowed(header: str, bind: str, extra: list[str]) -> bool:
+    """Block DNS rebinding: a loopback server only answers to loopback names."""
+    if bind not in LOOPBACK_HOSTS:
+        return True
+    try:
+        name = urlsplit(f"//{header}").hostname
+    except ValueError:
+        return False
+    return name in LOOPBACK_HOSTS | {value.lower() for value in extra}
+
+
 def make_handler(engine: Engine):
+    bind = getattr(engine.args, "host", "127.0.0.1")
+    extra = getattr(engine.args, "allow_host", [])
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "OpenSpeechPlayground"
 
@@ -224,6 +268,8 @@ def make_handler(engine: Engine):
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Content-Security-Policy", CONTENT_SECURITY_POLICY)
             for key, value in (headers or {}).items():
                 self.send_header(key, value)
             self.end_headers()
@@ -238,10 +284,27 @@ def make_handler(engine: Engine):
             else:
                 self.send(HTTPStatus.OK, path.read_bytes(), CONTENT_TYPES[path.suffix])
 
+        def rejected_host(self) -> bool:
+            if host_allowed(self.headers.get("Host", ""), bind, extra):
+                return False
+            self.json(HTTPStatus.FORBIDDEN, {"error": "Unrecognized Host header; see --allow-host"})
+            return True
+
         def do_GET(self) -> None:
+            if self.rejected_host():
+                return
+            try:
+                self.route_get()
+            except OSError as error:  # e.g. the checkpoint folder became unreadable
+                traceback.print_exc()
+                self.json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(error).__name__}: {error}"})
+
+        def route_get(self) -> None:
             route = self.path.split("?", 1)[0]
             if route == "/":
                 self.file(STATIC / "index.html")
+            elif route == "/favicon.ico":
+                self.file(BRAND / "favicon.ico")
             elif re.fullmatch(r"/static/[\w.-]+", route):
                 self.file(STATIC / route.rsplit("/", 1)[1])
             elif re.fullmatch(r"/brand/[\w.-]+\.(svg|png|ico)", route):
@@ -254,18 +317,27 @@ def make_handler(engine: Engine):
                 self.json(HTTPStatus.NOT_FOUND, {"error": "Not found"})
 
         def do_POST(self) -> None:
+            if self.rejected_host():
+                return
             # Requiring a JSON body forces a CORS preflight, so other websites cannot drive the model.
             if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                 return self.json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "Send application/json"})
-            length = int(self.headers.get("Content-Length") or 0)
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = -1
+            if length < 0:  # read(-1) would block until the client hangs up
+                return self.json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
             if length > 16_384:
                 return self.json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Request too large"})
             try:
                 body = json.loads(self.rfile.read(length) or b"{}")
+                if not isinstance(body, dict):
+                    raise ValueError("Send a JSON object")
                 if self.path == "/api/load":
-                    self.json(HTTPStatus.OK, engine.load(engine.resolve(str(body.get("checkpoint", "")))))
+                    self.json(HTTPStatus.OK, engine.load(engine.resolve(text_field(body, "checkpoint"))))
                 elif self.path == "/api/synthesize":
-                    audio, meta = engine.synthesize(str(body.get("text", "")))
+                    audio, meta = engine.synthesize(text_field(body, "text"))
                     self.send(HTTPStatus.OK, audio, "audio/wav",
                               {"X-OpenSpeech-Meta": json.dumps(meta)})
                 elif self.path == "/api/unload":
@@ -279,19 +351,22 @@ def make_handler(engine: Engine):
             except (ValueError, json.JSONDecodeError) as error:
                 self.json(HTTPStatus.BAD_REQUEST, {"error": str(error)})
             except Exception as error:  # surface, don't crash the server
+                traceback.print_exc()  # the response carries one line; keep the cause in the console
                 self.json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(error).__name__}: {error}"})
 
     return Handler
 
 
+class PlaygroundServer(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second server silently share a busy port.
+    allow_reuse_address = os.name != "nt"
+
+
 def default_checkpoint(root: Path) -> Path:
     """The most recently written selected.json under the checkpoint root wins."""
     for marker in sorted(root.rglob("selected.json"), key=lambda p: p.stat().st_mtime, reverse=True):
-        try:
-            path = (ROOT / json.loads(marker.read_text(encoding="utf-8"))["selected"]).resolve()
-        except (OSError, ValueError, KeyError):
-            continue
-        if path.is_file():
+        path = read_selection(marker)
+        if path is not None and path.is_file():
             return path
     return (root / "latest.pt").resolve()
 
@@ -300,6 +375,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1",
                         help="Bind address; keep 127.0.0.1 locally (0.0.0.0 only inside a container)")
+    parser.add_argument("--allow-host", action="append", default=[], metavar="NAME",
+                        help="Extra Host name to accept on a loopback server, e.g. a tunnel domain")
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--checkpoint-root", type=Path, default=ROOT / "checkpoints")
     parser.add_argument("--checkpoint", type=Path, help="Default checkpoint (default: the newest selected.json)")
@@ -310,6 +387,10 @@ def main() -> None:
                         help="RAM that must stay free for other work after loading or generating")
     parser.add_argument("--idle-unload-minutes", type=float, default=5)
     args = parser.parse_args()
+    if args.threads < 1 or args.min_free_mib < 0 or not args.idle_unload_minutes > 0:
+        parser.error("--threads and --idle-unload-minutes must be positive; --min-free-mib cannot be negative")
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
     args.checkpoint_root = args.checkpoint_root.resolve()
     args.default_checkpoint_path = (args.checkpoint.resolve() if args.checkpoint
                                     else default_checkpoint(args.checkpoint_root))
@@ -323,10 +404,13 @@ def main() -> None:
     except (psutil.Error, AttributeError):
         pass
     engine = Engine(args)
+    try:
+        server = PlaygroundServer((args.host, args.port), make_handler(engine))
+    except OSError as error:
+        parser.error(f"Cannot listen on {args.host}:{args.port} ({error}); is a playground already running?")
     threading.Thread(target=engine.unload_when_idle, daemon=True).start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
     print(f"OpenSpeech Playground on http://{args.host}:{args.port}  "
-          f"(default {args.default_checkpoint_path.relative_to(ROOT)}; model loads on first use)", flush=True)
+          f"(default {display_path(args.default_checkpoint_path)}; model loads on first use)", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

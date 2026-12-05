@@ -22,8 +22,14 @@ def main() -> None:
     if args.device == "cuda" and not torch.cuda.is_available():
         parser.error("CUDA was requested but is unavailable in the current PyTorch installation")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    train(load_config(args.config), args.cache, args.output, args.log_dir,
-          torch.device(args.device), args.resume)
+    try:
+        config = load_config(args.config)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    try:
+        train(config, args.cache, args.output, args.log_dir, torch.device(args.device), args.resume)
+    except (FileExistsError, FileNotFoundError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

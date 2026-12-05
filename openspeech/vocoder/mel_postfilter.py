@@ -1,3 +1,9 @@
+"""A small time-local network that corrects predicted mels before the vocoder.
+
+It starts as an identity, each value moves by at most 1.25 in log-mel units,
+and saved weights are tied to one acoustic checkpoint.
+"""
+
 from pathlib import Path
 
 import torch
@@ -26,5 +32,8 @@ class MelPostfilter(nn.Module):
                 or state.get("checkpoint_sha256") != checkpoint_sha256):
             raise ValueError("Mel postfilter is not compatible with this acoustic checkpoint")
         model = cls(bins)
-        model.load_state_dict(state["model"])
+        try:
+            model.load_state_dict(state["model"])
+        except (KeyError, TypeError, AttributeError, RuntimeError) as error:
+            raise ValueError("Mel postfilter weights are missing or have the wrong shape") from error
         return model.eval().requires_grad_(False)

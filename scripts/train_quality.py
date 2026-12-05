@@ -84,6 +84,9 @@ def train(args: argparse.Namespace) -> None:
         del state
     elif args.init_from:
         source = load_checkpoint(args.init_from)
+        missing = [key for key in ("target_means", "updates", "cache_manifest_sha256") if key not in source]
+        if missing:
+            raise ValueError(f"--init-from needs a step-based training checkpoint; missing {', '.join(missing)}")
         if source["config"]["model"] != config.to_dict()["model"] or source["config"]["audio"] != config.to_dict()["audio"]:
             raise ValueError("Warm start requires the same model and audio configuration")
         migrated, added = migrate_state(source["model"], source["vocabulary"], vocabulary)

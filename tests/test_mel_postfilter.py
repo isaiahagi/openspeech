@@ -23,3 +23,8 @@ class MelPostfilterTests(unittest.TestCase):
             torch.testing.assert_close(loaded(mel), model(mel))
             with self.assertRaisesRegex(ValueError, "not compatible"):
                 MelPostfilter.load(path, 4, "different")
+            header = {"format": FORMAT, "bins": 4, "checkpoint_sha256": "same"}
+            for broken in (header, header | {"model": 3}, header | {"model": MelPostfilter(5).state_dict()}):
+                torch.save(broken, path)
+                with self.assertRaisesRegex(ValueError, "weights"):
+                    MelPostfilter.load(path, 4, "same")

@@ -1,3 +1,9 @@
+"""Per-bin correction of predicted mels toward reference mean and spread.
+
+Gains are limited to 0.75-1.35 and the coefficients are tied to the SHA-256 of
+the acoustic checkpoint they were fitted on.
+"""
+
 import json
 import math
 from pathlib import Path

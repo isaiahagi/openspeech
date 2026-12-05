@@ -45,7 +45,10 @@ def main() -> None:
     for name in (f"generator_{args.variant}", f"config_{args.variant}.json"):
         file_id, digest = ARTIFACTS[name]
         path = args.output / name
-        fetch(path, file_id, digest)
+        try:
+            fetch(path, file_id, digest)
+        except (OSError, ValueError) as error:  # URLError is an OSError
+            parser.error(f"Could not fetch {name}: {error}")
         print(f"Verified {path}")
 
 

@@ -173,6 +173,26 @@ class ScoreCacheTests(unittest.TestCase):
                 self.assertEqual(summary["per"], "")
 
 
+class ScoreSummaryTests(unittest.TestCase):
+    def test_a_system_without_a_memory_measurement_is_still_summarized(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            recorder = SynthesisRecorder(root, "imported", {})
+            prompt = {"id": "dev-01", "text": "Some words", "set": "dev", "category": "short"}
+            recorder.add(prompt, np.full(400, 0.2), 16000, 0.05)
+            summary = recorder.finish(0.1)
+            del summary["peak_process_ram_mib"]
+            (recorder.root / "synthesis.json").write_text(json.dumps(summary), encoding="utf-8")
+            scores = {key: 1 for key in SCORE_KEYS} | {"asr_hypothesis": "Some"}
+            write_scores(recorder.root / "scores.json", score_benchmark.PROTOCOL,
+                         {"dev-01": {"inputs": score_input(prompt, recorder.root / "raw/dev-01.wav"),
+                                     "scores": scores}})
+            printed = StringIO()
+            with patch("sys.argv", ["score_benchmark", str(root), "--threads", "1"]), redirect_stdout(printed):
+                score_benchmark.main()
+        self.assertIn("RAM n/a", printed.getvalue())
+
+
 class PairedTests(unittest.TestCase):
     def test_category_comparison_keeps_single_prompt_uncertainty_unknown(self):
         row = {"id": "one", "text": "one", "set": "dev", "category": "numbers",
@@ -212,3 +232,19 @@ class PairedTests(unittest.TestCase):
         candidate[0]["text"] = "different"
         with self.assertRaisesRegex(ValueError, "metadata differs"):
             paired_deltas(baseline, candidate, draws=100, seed=42)
+
+class PromptFileTests(unittest.TestCase):
+    def test_incomplete_or_unselected_prompt_files_are_rejected(self):
+        good = {"id": "a", "text": "hi", "set": "dev", "category": "short"}
+        broken = [[], {"prompts": []}, {"prompts": ["text"]}, {"prompts": [good | {"set": "train"}]},
+                  {"prompts": [good | {"text": " "}]}, {"prompts": [{"id": "a", "set": "dev"}]}]
+        with TemporaryDirectory() as work:
+            path = Path(work) / "prompts.json"
+            for payload in broken:
+                path.write_text(json.dumps(payload), encoding="utf-8")
+                with self.subTest(payload=str(payload)[:50]), self.assertRaises(ValueError):
+                    load_prompts(path, ["dev"])
+            path.write_text(json.dumps({"prompts": [good]}), encoding="utf-8")
+            self.assertEqual(load_prompts(path, ["dev"]), [good])
+            with self.assertRaisesRegex(ValueError, "No prompts in sets"):
+                load_prompts(path, ["final"])

@@ -45,6 +45,21 @@ phone PER against eSpeak phones) measure intelligibility, not naturalness. PER
 favors systems that share eSpeak's pronunciations. Naturalness needs the blind
 listening test.
 
+## Listening comparisons
+
+`scripts.make_listening_test` builds a five-scale rating kit. For a quicker
+"which one sounds better?" test between two systems, build a blind A/B kit from
+the same benchmark directory:
+
+```powershell
+python -m scripts.listening_ab build $B --output samples/ab-kit --systems openspeech-a10000 kokoro-af_heart
+python -m scripts.listening_ab score samples/ab-kit
+```
+
+Send listeners only the `kit` folder and keep `key.json` private. Put the
+returned `votes-*.json` files in `votes/` before scoring. With no votes the
+report says `pending`; it never reports an official Elo.
+
 ## Same-host comparison after training
 
 Let the trainer stop before timing competitors or loading both recognizers in
@@ -123,3 +138,17 @@ python -m scripts.score_benchmark $B --words-only
 The first run may fetch assets; don't use that run to compare cold-start
 latency. For a timed run use a new output directory, cached assets and
 `--offline`. Set the same thread count across all local systems.
+
+## Checking that a pause change leaves questions alone
+
+The opt-in capped narration pause must not change question audio. This renders
+the default and capped systems, verifies the questions decode to identical
+samples and the inserted pauses respect the cap, then scores both:
+
+```powershell
+python -m scripts.run_capped_pause_benchmark --checkpoint checkpoints/phase-b/step-06000.pt --output samples/capped-pause-check
+```
+
+To compare any two systems sample by sample, use
+`python -m scripts.check_identical_audio <benchmark> --systems A B --prompts ID ...`.
+It exits with status 1 when any prompt differs.

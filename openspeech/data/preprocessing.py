@@ -25,12 +25,15 @@ LOGGER = logging.getLogger(__name__)
 def read_metadata(root: Path, metadata: Path | None = None) -> list[tuple[str, str]]:
     path = metadata or root / "metadata.csv"
     records = {}
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
         if not line.strip():
             continue
-        utterance, _, normalized = line.split("|", maxsplit=2)
+        fields = line.split("|", maxsplit=2)
+        if len(fields) != 3:
+            raise ValueError(f"{path.name} line {number}: expected 'id|transcript|normalized transcript'")
+        utterance, _, normalized = fields
         if not re.fullmatch(r"LJ\d+-\d+", utterance) or utterance in records or not normalized.strip():
-            raise ValueError(f"Invalid or duplicate LJSpeech metadata: {utterance!r}")
+            raise ValueError(f"{path.name} line {number}: invalid or duplicate LJSpeech metadata: {utterance!r}")
         records[utterance] = normalized
     return sorted(records.items())
 

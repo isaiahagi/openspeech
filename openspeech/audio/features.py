@@ -14,7 +14,10 @@ FEATURE_FRONTEND = "hifigan-slaney-log-magnitude-reflect/v1"
 
 
 def load_wave(path: Path, sample_rate: int) -> np.ndarray:
-    samples, rate = sf.read(path, dtype="float32", always_2d=True)
+    try:
+        samples, rate = sf.read(path, dtype="float32", always_2d=True)
+    except RuntimeError as error:  # soundfile's LibsndfileError; callers handle ValueError per clip
+        raise ValueError(f"Cannot read audio {path}: {error}") from error
     wave = samples.mean(axis=1)
     if rate != sample_rate:
         wave = librosa.resample(wave, orig_sr=rate, target_sr=sample_rate)

@@ -72,7 +72,12 @@ def main() -> None:
     parser.add_argument("--count", type=int, default=50, metavar="1..1300")
     parser.add_argument("--max-mib", type=int, default=32, metavar="1..384")
     args = parser.parse_args()
-    fetch(args.output, args.count, args.max_mib)
+    try:
+        fetch(args.output, args.count, args.max_mib)
+    except FileExistsError:
+        parser.error(f"Output already exists: {args.output}")
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

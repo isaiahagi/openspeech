@@ -23,13 +23,21 @@ PIPER_REVISION = "670c4b326e8dfbdbbe6c14a9c5f56d4bb93dcd05"
 KOKORO_REVISION = "f3ff3571791e39611d31c381e3a41a3af07b4987"
 
 
+def require_files(*paths: Path) -> None:
+    for path in paths:
+        if not path.is_file():
+            raise FileNotFoundError(f"Missing competitor file {path}; see benchmarks/README.md")
+
+
 def piper_system(quality: str, threads: int):
+    model = ROOT / "piper" / f"en_US-ljspeech-{quality}.onnx"
+    config = model.with_suffix(".onnx.json")
+    require_files(model, config)
+
     import onnxruntime
     from piper import PiperVoice
     from piper.config import PiperConfig
 
-    model = ROOT / "piper" / f"en_US-ljspeech-{quality}.onnx"
-    config = model.with_suffix(".onnx.json")
     voice_config = PiperConfig.from_dict(json.loads(config.read_text(encoding="utf-8")))
     options = onnxruntime.SessionOptions()
     options.intra_op_num_threads = threads
@@ -59,13 +67,15 @@ def piper_system(quality: str, threads: int):
 
 
 def kokoro_system(voice_name: str, threads: int):
+    weights = ROOT / "kokoro" / "kokoro-v1_0.pth"
+    config = ROOT / "kokoro" / "config.json"
+    voice_path = ROOT / "kokoro" / "voices" / f"{voice_name}.pt"
+    require_files(weights, config, voice_path)
+
     import torch
     from kokoro import KModel, KPipeline
 
     torch.set_num_threads(threads)
-    weights = ROOT / "kokoro" / "kokoro-v1_0.pth"
-    config = ROOT / "kokoro" / "config.json"
-    voice_path = ROOT / "kokoro" / "voices" / f"{voice_name}.pt"
     model = KModel(repo_id="hexgrad/Kokoro-82M", config=str(config),
                    model=str(weights)).eval()
     pipeline = KPipeline(lang_code="a", repo_id="hexgrad/Kokoro-82M", model=model)
@@ -102,13 +112,18 @@ def main() -> None:
     parser.add_argument("--sets", nargs="+", default=["showcase", "dev"], choices=["showcase", "dev", "final"])
     parser.add_argument("--threads", type=int, default=4)
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error("--threads must be positive")
     os.environ.setdefault("HF_HUB_OFFLINE", "1")
     started = perf_counter()
     family, _, variant = args.system.partition("-")
-    if family == "piper":
-        synthesize, rate, provenance = piper_system(variant.removeprefix("ljspeech-"), args.threads)
-    else:
-        synthesize, rate, provenance = kokoro_system(variant, args.threads)
+    try:
+        if family == "piper":
+            synthesize, rate, provenance = piper_system(variant.removeprefix("ljspeech-"), args.threads)
+        else:
+            synthesize, rate, provenance = kokoro_system(variant, args.threads)
+    except FileNotFoundError as error:
+        parser.error(str(error))
     load_seconds = perf_counter() - started
     synthesize("Warm up the kernels before timing.")
     recorder = SynthesisRecorder(args.output, args.system, {**provenance, "threads": args.threads,

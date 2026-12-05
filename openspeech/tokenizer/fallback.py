@@ -1,3 +1,9 @@
+"""Rewrite a few eSpeak phones that a small training vocabulary may lack.
+
+A phone is replaced only when it is unknown and every replacement phone is
+known; otherwise it is left for the vocabulary to report as missing.
+"""
+
 from openspeech.tokenizer import Vocabulary
 
 PHONE_FALLBACK = "english-ipa-aliases/v1"

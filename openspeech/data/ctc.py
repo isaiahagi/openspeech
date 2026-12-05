@@ -52,6 +52,9 @@ def forced_path(log_probs: np.ndarray, target: list[int], blank: int) -> np.ndar
 
 
 def phone_error_rate(expected: list[int], observed: list[int]) -> float:
+    """Levenshtein distance divided by the reference length (can exceed 1)."""
+    if not expected:
+        raise ValueError("Error rate needs a nonempty reference sequence")
     distances = list(range(len(observed) + 1))
     for row, expected_id in enumerate(expected, 1):
         new = [row]

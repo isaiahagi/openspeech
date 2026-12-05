@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request makes its older run obsolete.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   unit-tests:
     strategy:
@@ -28,4 +33,5 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: python -m pip install "torch>=2.6,<3" --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -e ".[readiness]"
+      - run: node --check playground/static/app.js
       - run: python -m unittest discover -s tests -v

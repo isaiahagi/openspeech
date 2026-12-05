@@ -52,10 +52,15 @@ def main() -> None:
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     systems = defaultdict(list)
-    with args.results.open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
-            if row["set"] in args.sets:
-                systems[row["system"]].append(row)
+    try:
+        with args.results.open(newline="", encoding="utf-8") as stream:
+            for row in csv.DictReader(stream):
+                if row["set"] in args.sets:
+                    systems[row["system"]].append(row)
+    except OSError as error:
+        parser.error(f"Cannot read results: {error}")
+    except KeyError as error:
+        parser.error(f"{args.results} is not a results CSV; missing column {error}")
     needed = {args.baseline, *args.candidates}
     if missing := needed - systems.keys():
         parser.error(f"Systems not present in the selected sets: {', '.join(sorted(missing))}")
@@ -82,6 +87,7 @@ def main() -> None:
         report["prompt_deltas"] = {name: compare_prompts(reference, systems[name]) for name in args.candidates}
     output = json.dumps(report, indent=2) + "\n"
     if args.output:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(output, encoding="utf-8")
     else:
         print(output, end="")

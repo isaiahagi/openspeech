@@ -1,3 +1,5 @@
+"""Opt-in: place silence tokens at punctuation without changing any phone."""
+
 import re
 from collections.abc import Callable
 

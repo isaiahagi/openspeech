@@ -22,6 +22,10 @@ def main() -> None:
     args = parser.parse_args()
     if args.reference.resolve() == args.output.resolve():
         parser.error("Reference and output must be different files")
+    for label, path in (("reference audio", args.reference), ("HiFi-GAN weights", args.vocoder_checkpoint),
+                        ("HiFi-GAN config", args.vocoder_config)):
+        if not path.is_file():
+            parser.error(f"Missing {label}: {path}")
     config = load_config(args.config)
     torch.set_num_threads(config.training.cpu_threads)
     start = perf_counter()

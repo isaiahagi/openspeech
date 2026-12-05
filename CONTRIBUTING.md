@@ -25,7 +25,12 @@ Use the same eSpeak NG version for alignment, preprocessing and inference.
 
 1. Fork the repo and branch off `main`.
 2. Make your change. One thing per PR.
-3. Run the checks in `tests/` and make sure they pass on CPU.
+3. Run the tests and make sure they pass on CPU:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+   ```
+
 4. Open a PR with what changed, why, and how you tested it.
 
 Commit messages: short, present tense, say what it does (`Fix duration rounding in length regulator`).

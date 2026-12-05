@@ -77,7 +77,7 @@ def main() -> None:
     torch.set_num_threads(args.threads)
     try:
         export(args.checkpoint, args.output, overwrite=args.overwrite)
-    except (FileExistsError, ValueError) as error:
+    except (OSError, ValueError) as error:
         parser.error(str(error))
     print(f"{args.output}: {args.output.stat().st_size / 1024**2:.1f} MiB "
           f"(from {args.checkpoint.stat().st_size / 1024**2:.1f} MiB); identical mel output verified")

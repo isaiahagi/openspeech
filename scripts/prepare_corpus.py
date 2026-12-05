@@ -34,14 +34,28 @@ EXTRA_HELD_OUT = ["LJ021-0176", "LJ009-0020", "LJ005-0028", "LJ024-0049", "LJ015
 def read_decisions(path: Path) -> dict[str, dict]:
     decisions = {}
     if path.is_file():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        text = path.read_text(encoding="utf-8")
+        # A last line without a newline was cut off mid-write; that clip is simply redone.
+        for line in text[:text.rfind("\n") + 1].splitlines():
             if line.strip():
                 record = json.loads(line)
                 decisions[record["id"]] = record
     return decisions
 
 
+def discard_partial_line(path: Path) -> None:
+    """Remove a half-written final record so the next one starts on its own line."""
+    if not path.is_file() or not path.stat().st_size:
+        return
+    with path.open("rb+") as stream:
+        stream.seek(-1, os.SEEK_END)
+        if stream.read(1) != b"\n":
+            stream.seek(0)
+            stream.truncate(stream.read().rfind(b"\n") + 1)
+
+
 def append(path: Path, record: dict) -> None:
+    discard_partial_line(path)
     with path.open("a", encoding="utf-8") as stream:
         stream.write(json.dumps(record, ensure_ascii=False) + "\n")
         stream.flush()
@@ -110,7 +124,7 @@ def verify(args) -> None:
         "missing_wavs": sorted(seen - wavs), "valid_clips": len(durations),
         "valid_seconds": sum(durations.values()), "rejected": rejected,
         "clips_with_full_scale_samples": clipped,
-        "duration_range_seconds": [min(durations.values()), max(durations.values())],
+        "duration_range_seconds": [min(durations.values()), max(durations.values())] if durations else None,
     }
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"{len(rows)} rows, {len(wavs)} WAVs, {len(durations)} valid "
@@ -425,6 +439,8 @@ def main() -> None:
     parser.add_argument("--min-available-mib", type=int, default=640)
     parser.add_argument("--pressure-wait", type=int, default=1800)
     args = parser.parse_args()
+    if min(args.threads, args.workers) < 1 or not args.max_seconds > 0:
+        parser.error("--threads, --workers and --max-seconds must be positive")
     globals()[args.stage](args)
 
 

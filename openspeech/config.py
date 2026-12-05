@@ -112,8 +112,15 @@ class Config:
 def load_config(path: Path) -> Config:
     with path.open(encoding="utf-8") as stream:
         values = yaml.safe_load(stream)
-    config = Config(AudioConfig(**values["audio"]), ModelConfig(**values["model"]),
-                    DataConfig(**values["data"]), TrainingConfig(**values["training"]))
-    if values.keys() != config.to_dict().keys():
-        raise ValueError("Unknown OpenSpeech config section")
-    return config
+    sections = {"audio": AudioConfig, "model": ModelConfig, "data": DataConfig, "training": TrainingConfig}
+    if not isinstance(values, dict) or values.keys() != sections.keys():
+        raise ValueError(f"{path}: expected exactly the sections {', '.join(sections)}")
+    parsed = {}
+    for name, section in sections.items():
+        if not isinstance(values[name], dict):
+            raise ValueError(f"{path}: section {name!r} must be a mapping")
+        try:
+            parsed[name] = section(**values[name])
+        except TypeError as error:  # unknown key, or a value of the wrong type
+            raise ValueError(f"{path}: invalid {name!r} settings: {error}") from error
+    return Config(**parsed)

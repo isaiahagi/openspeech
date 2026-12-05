@@ -22,9 +22,12 @@ def main() -> None:
     parser.add_argument("--espeak-library")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
-    reserved = set(args.validation_ids.read_text(encoding="utf-8-sig").split()) if args.validation_ids else None
-    build_cache(args.dataset, args.alignments, args.output, load_config(args.config),
-                EnglishPhonemizer(args.espeak_library), args.metadata, reserved, args.reuse_features)
+    try:
+        reserved = set(args.validation_ids.read_text(encoding="utf-8-sig").split()) if args.validation_ids else None
+        build_cache(args.dataset, args.alignments, args.output, load_config(args.config),
+                    EnglishPhonemizer(args.espeak_library), args.metadata, reserved, args.reuse_features)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
 
 
 if __name__ == "__main__":

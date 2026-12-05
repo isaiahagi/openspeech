@@ -15,19 +15,21 @@ function showError(message) {
 
 function setBusy(button, busy, label) {
   button.disabled = busy;
+  button.setAttribute("aria-busy", String(busy));
   button.classList.toggle("busy", busy);
   if (label) button.textContent = label;
 }
 
 function updateCount() {
   $("count").textContent = `${text.value.length} / ${text.maxLength}`;
+  if (!generate.classList.contains("busy")) generate.disabled = !text.value.trim();
 }
 
 function renderInfo(info, status) {
   const rows = [];
   if (info) {
     rows.push(["Checkpoint", `${info.group}/${info.name}${info.selected ? " (selected)" : ""}`]);
-    rows.push(["Optimizer updates", number(info.updates)]);
+    rows.push(["Optimizer updates", info.updates == null ? "—" : number(info.updates)]);
     rows.push(["Model version", `OpenSpeech ${info.package_version} · checkpoint format ${info.checkpoint_version}`]);
     rows.push(["Parameters", `${number(info.acoustic_parameters)} acoustic + ${number(info.vocoder_parameters)} vocoder`]);
     rows.push(["Vocoder", info.vocoder]);
@@ -55,6 +57,10 @@ async function refreshStatus() {
   try {
     const status = await (await fetch("/api/status")).json();
     renderInfo(status.loaded, status);
+    if (status.max_text) {
+      text.maxLength = status.max_text;
+      updateCount();
+    }
     const needs = status.loaded ? status.generate_needs_mib : status.load_needs_mib;
     const ok = status.available_mib >= needs;
     $("memory").textContent =
@@ -70,9 +76,23 @@ async function refreshStatus() {
 }
 
 async function refreshCheckpoints() {
-  const [{ checkpoints }, status] = await Promise.all([
-    (await fetch("/api/checkpoints")).json(), refreshStatus()]);
+  let checkpoints, status;
+  try {
+    const [response, current] = await Promise.all([fetch("/api/checkpoints"), refreshStatus()]);
+    if (!response.ok) throw new Error(response.statusText);
+    ({ checkpoints } = await response.json());
+    status = current;
+  } catch {
+    showError("Could not list checkpoints. Check that the playground server is running, then rescan.");
+    return;
+  }
+  showError("");
   const current = status?.loaded?.path || select.value || status?.default_checkpoint;
+  select.disabled = $("load").disabled = !checkpoints.length;
+  if (!checkpoints.length) {
+    select.replaceChildren(new Option("No checkpoints found. Train one, then rescan.", ""));
+    return;
+  }
   select.replaceChildren(...checkpoints.map((item) => {
     const option = document.createElement("option");
     option.value = item.path;
@@ -112,6 +132,7 @@ async function loadCheckpoint() {
 async function synthesize() {
   if (generate.disabled) return;
   showError("");
+  $("announce").textContent = "";
   setBusy(generate, true, "Generating");
   try {
     const status = await refreshStatus();
@@ -126,18 +147,20 @@ async function synthesize() {
     $("player").src = audioUrl;
     $("gen-time").textContent = `${meta.generation_seconds.toFixed(2)} s`;
     $("audio-len").textContent = `${meta.audio_seconds.toFixed(2)} s`;
-    $("rtf").textContent = meta.rtf.toFixed(3);
+    $("rtf").textContent = meta.rtf == null ? "—" : meta.rtf.toFixed(3);
     const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 19);
     const name = meta.checkpoint.split("/").slice(-2).join("-").replace(/\.pt$/, "");
     $("download").href = audioUrl;
     $("download").download = `openspeech-${name}-${stamp}.wav`;
     $("empty").hidden = true;
     $("result").hidden = false;
+    $("announce").textContent = `Speech ready: ${meta.audio_seconds.toFixed(1)} seconds of audio.`;
     $("player").play().catch(() => {});
   } catch (error) {
     showError(error.message);
   } finally {
     setBusy(generate, false, "Generate speech");
+    updateCount();
     refreshStatus();
   }
 }
@@ -155,6 +178,7 @@ generate.addEventListener("click", synthesize);
 $("load").addEventListener("click", loadCheckpoint);
 $("refresh").addEventListener("click", refreshCheckpoints);
 
+if (/Mac|iPhone|iPad/.test(navigator.platform)) $("shortcut").textContent = "⌘ + Enter";
 updateCount();
 refreshCheckpoints();
 setInterval(refreshStatus, 10000);

@@ -11,7 +11,7 @@
 | Acoustic parameters | 7,124,436 with the 56-entry vocabulary; `7,110,100 + 256 × V` for vocabulary size `V` |
 | Vocoder | Pretrained HiFi-GAN V1 (LJSpeech, upstream jik876), 13,926,017 parameters, supplied separately; experimental V2/V3 adapters |
 | Full pipeline | 21,050,453 parameters, 80.3 MiB of fp32 weights |
-| Input | American English text with rule-based expansion (`openspeech-en-expand/v1`), converted to unstressed eSpeak NG IPA phones |
+| Input | American English text with rule-based expansion (`openspeech-en-expand/v2`), converted to unstressed eSpeak NG IPA phones |
 | Acoustic output | 80-bin natural-log mel magnitude, 256-sample hop at 22,050 Hz |
 | Waveform output | Mono 22,050 Hz WAV |
 | Execution | CPU-first PyTorch training and inference; optional CUDA for training |
@@ -85,7 +85,7 @@ phones). On 36 development prompts:
   Naturalness is unmeasured.
 - Errors cluster in dense consonant clusters, sibilant sequences, rare words
   and short function words.
-- Text expansion is rule-based. It covers currency, years, seven-digit phone
+- Text expansion is rule-based. It covers currency, years, North American phone
   numbers and street abbreviations. Other numbers and written forms are
   left to eSpeak's own reading.
 - WER, CER and PER are automated intelligibility proxies on small samples,

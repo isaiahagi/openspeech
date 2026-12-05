@@ -19,13 +19,19 @@ from openspeech.tokenizer import FRONTEND, Vocabulary
 def load_manifest(root: Path, config: Config) -> tuple[dict, str]:
     payload = (root / "manifest.json").read_bytes()
     manifest = json.loads(payload)
+    if not isinstance(manifest, dict):
+        raise ValueError("Cache manifest must be a JSON object")
     expected = {**PROJECT_METADATA, "audio": config.to_dict()["audio"],
                 "feature_frontend": FEATURE_FRONTEND, "text_frontend": FRONTEND}
     if (manifest.get("version") not in {"0.1.0", "0.1.1", "0.1.2", PROJECT_METADATA["version"]}
             or any(manifest.get(key) != value for key, value in expected.items() if key != "version")):
         raise ValueError("Cache metadata does not match this OpenSpeech audio configuration")
-    train = manifest["splits"]["train"]
-    validation = manifest["splits"]["validation"]
+    splits = manifest.get("splits")
+    if (not isinstance(splits, dict) or not isinstance(manifest.get("examples"), dict)
+            or not isinstance(manifest.get("vocabulary"), list)
+            or not all(isinstance(splits.get(name), list) for name in ("train", "validation"))):
+        raise ValueError("Cache manifest is missing its splits, examples or vocabulary")
+    train, validation = splits["train"], splits["validation"]
     ids = train + validation
     if (not train or not validation or len(set(ids)) != len(ids)
             or set(ids) != manifest["examples"].keys()
