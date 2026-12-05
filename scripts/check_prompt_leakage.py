@@ -40,8 +40,11 @@ def main() -> None:
     args = parser.parse_args()
     if args.ngram < 1:
         parser.error("--ngram must be positive")
-    prompts = load_prompts(args.prompts, sorted(PROMPT_SETS))
-    corpus = [words(text) for _, text in read_metadata(args.dataset)]
+    try:
+        prompts = load_prompts(args.prompts, sorted(PROMPT_SETS))
+        corpus = [words(text) for _, text in read_metadata(args.dataset)]
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
     report = overlaps(prompts, corpus, args.ngram)
     existing = {}
     for path in args.against:

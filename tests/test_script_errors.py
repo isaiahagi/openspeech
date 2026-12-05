@@ -108,5 +108,14 @@ class ListeningABCommandTests(ScriptTestCase):
                                                   "--systems", "a", "b"], "synthesis.json")
 
 
+class PromptLeakageCommandTests(ScriptTestCase):
+    def test_a_missing_dataset_is_reported(self):
+        from scripts import check_prompt_leakage
+
+        prompts = self.file("p.json", '{"prompts": [{"id": "a", "text": "hi", "set": "dev", "category": "x"}]}')
+        self.assert_cli_error(check_prompt_leakage.main,
+                              ["--prompts", prompts, "--dataset", self.root / "absent"], "metadata.csv")
+
+
 if __name__ == "__main__":
     unittest.main()
