@@ -52,6 +52,20 @@ The playground is designed to run alongside training and preprocessing:
 | `--threads` | 2 |
 | `--min-free-mib` | 1024 |
 | `--idle-unload-minutes` | 5 |
+| `--vocoder` | `checkpoints/hifigan/generator_v1` |
+| `--vocoder-config` | `checkpoints/hifigan/config_v1.json` |
+| `--host` | `127.0.0.1` |
+| `--allow-host` | none; repeatable |
+
+## Network safety
+
+On a loopback address the server answers only requests whose `Host` header is
+`127.0.0.1`, `localhost` or `::1`. This stops another website from reaching it
+by pointing its own domain at your computer (DNS rebinding). If you expose the
+playground through a tunnel or local proxy, add its name with
+`--allow-host demo.example.com`. A server bound to a non-loopback address, as in
+the container deployment, does not check the header. There is no
+authentication, so do not expose it to people you would not let use your CPU.
 
 Synthesis is the same text-only path as `scripts/inference.py`: eSpeak NG
 phonemes with text expansion, predicted durations, pitch and energy, then
