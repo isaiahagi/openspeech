@@ -1,4 +1,5 @@
 import importlib
+import re
 import unittest
 from pathlib import Path
 
@@ -13,6 +14,11 @@ class ScriptEntrypointTests(unittest.TestCase):
             with self.subTest(script=name):
                 module = importlib.import_module(f"scripts.{name}")
                 self.assertTrue(callable(getattr(module, "main", None)))
+
+    def test_the_index_lists_every_script(self):
+        index = (ROOT / "scripts" / "README.md").read_text(encoding="utf-8")
+        listed = set(re.findall(r"^\| `(\w+)` \|", index, re.M))
+        self.assertEqual(listed, {path.stem for path in (ROOT / "scripts").glob("*.py")})
 
     def test_documented_commands_run_scripts_as_modules(self):
         # Running a script by path puts scripts/ on sys.path instead of the repository
