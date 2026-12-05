@@ -36,6 +36,17 @@ class EpochTrainerTests(unittest.TestCase):
         for name, value in straight["model"].items():
             self.assertTrue(torch.equal(value, resumed["model"][name]), name)
 
+    def test_a_finished_or_mismatched_run_cannot_be_resumed(self):
+        checkpoint = self.run_training("done", 1)
+        config = replace(self.config, training=replace(self.config.training, epochs=1))
+        with self.assertRaisesRegex(ValueError, "No epochs remaining"):
+            train(config, self.root / "cache", checkpoint, self.root / "logs-again", CPU, checkpoint)
+        changed = replace(config, training=replace(config.training, seed=7, epochs=2))
+        with self.assertRaisesRegex(ValueError, "matching config"):
+            train(changed, self.root / "cache", checkpoint, self.root / "logs-again", CPU, checkpoint)
+        with self.assertRaises(FileExistsError):
+            train(config, self.root / "cache", checkpoint, self.root / "logs-new", CPU, None)
+
 
 if __name__ == "__main__":
     unittest.main()
