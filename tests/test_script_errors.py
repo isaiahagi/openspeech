@@ -134,5 +134,14 @@ class CompetitorCommandTests(ScriptTestCase):
                                                       self.root / "b", "--threads", "0"], "--threads")
 
 
+class PreprocessCommandTests(ScriptTestCase):
+    def test_a_missing_validation_list_is_reported(self):
+        from scripts import preprocess
+
+        self.assert_cli_error(preprocess.main, ["--dataset", self.root, "--alignments", self.root,
+                                                "--output", self.root / "cache",
+                                                "--validation-ids", self.root / "ids.txt"], "ids.txt")
+
+
 if __name__ == "__main__":
     unittest.main()
