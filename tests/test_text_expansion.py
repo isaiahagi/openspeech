@@ -9,6 +9,14 @@ class CurrencyExpansionTests(unittest.TestCase):
         self.assertEqual(expand_text("Over $3.5 billion was spent"), "Over 3.5 billion dollars was spent")
         self.assertEqual(expand_text("$1,200 thousand"), "1,200 thousand dollars")
 
+    def test_longer_decimals_are_left_intact(self):
+        for text in ("Fuel is $1.999 today", "A rate of $12.3456", "$1,000.125 exactly"):
+            self.assertEqual(expand_text(text), text)
+
+    def test_ordinary_amounts_still_expand(self):
+        self.assertEqual(expand_text("Pay $1,000, then $12.50."), "Pay 1,000 dollars, then 12 dollars and 50 cents.")
+        self.assertEqual(expand_text("Only $0.01"), "Only 1 cent")
+
 
 if __name__ == "__main__":
     unittest.main()

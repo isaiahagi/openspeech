@@ -55,7 +55,7 @@ def _currency(match: re.Match) -> str:
 def expand_text(text: str) -> str:
     # "$5 million" reads as "5 million dollars", not "5 dollars million".
     text = re.sub(r"\$(\d[\d,]*(?:\.\d+)?) (thousand|million|billion|trillion)\b", r"\1 \2 dollars", text)
-    text = re.sub(r"\$(?P<dollars>\d[\d,]*)(?:\.(?P<cents>\d{1,2}))?\b", _currency, text)
+    text = re.sub(r"\$(?P<dollars>\d[\d,]*)(?:\.(?P<cents>\d{1,2}))?(?!\d|[.,]\d)\b", _currency, text)
     text = re.sub(r"\b(\d{3})[ -](\d{4})\b",
                   lambda m: ", ".join(" ".join(_DIGITS[d] for d in group) for group in m.groups()), text)
     text = re.sub(r"(?<![\d,.$])\b(1[1-9]\d\d|20\d\d)\b(?!\d|,\d|\.\d)",
