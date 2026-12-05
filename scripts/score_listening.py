@@ -38,7 +38,10 @@ def main() -> None:
     parser.add_argument("--baseline", help="Also report paired score differences against this system")
     parser.add_argument("--seed", type=int, default=2026)
     args = parser.parse_args()
-    key = json.loads((args.kit / "key.json").read_text(encoding="utf-8"))
+    try:
+        key = json.loads((args.kit / "key.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        parser.error(f"Cannot read the kit's key.json: {error}")
     files = sorted((args.kit / "ratings").glob("*.json"))
     tokens = defaultdict(dict)
     for token, clip in key["clips"].items():
@@ -50,17 +53,20 @@ def main() -> None:
     ratings = []
     listeners = set()
     for path in files:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        if data.get("kit") != key["kit"]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            kit, listener = data["kit"], data["listener"].strip().casefold()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            raise SystemExit(f"{path.name} is not a ratings file: {error!r}") from error
+        if kit != key["kit"]:
             raise SystemExit(f"{path.name} belongs to a different kit")
-        listener = data["listener"].strip().casefold()
         if not listener or listener in listeners:
             raise SystemExit("Blank or duplicate listener code")
         listeners.add(listener)
         try:
             ratings.append(read_ratings(data, key))
-        except (KeyError, ValueError) as error:
-            raise SystemExit(f"Invalid ratings file: {error}") from error
+        except (KeyError, TypeError, ValueError) as error:
+            raise SystemExit(f"Invalid ratings file {path.name}: {error}") from error
     report = {"status": "pending" if not files else "collected", "listeners": len(listeners),
               "clips_in_kit": len(key["clips"]), "scale": "1-5 absolute category rating",
               "methodology": "blind, RMS-normalized, listener-level bootstrap", "systems": {}}
