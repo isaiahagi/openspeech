@@ -155,5 +155,14 @@ class TrainCommandTests(ScriptTestCase):
                               "manifest.json")
 
 
+class FetchSubsetCommandTests(ScriptTestCase):
+    def test_bounds_and_existing_output_are_reported_without_downloading(self):
+        from scripts import fetch_ljspeech_subset
+
+        with patch.object(fetch_ljspeech_subset, "urlopen", side_effect=AssertionError("downloaded")):
+            self.assert_cli_error(fetch_ljspeech_subset.main, ["--count", "0"], "at most")
+            self.assert_cli_error(fetch_ljspeech_subset.main, ["--output", self.root], "already exists")
+
+
 if __name__ == "__main__":
     unittest.main()
