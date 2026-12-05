@@ -28,7 +28,7 @@ PAGE = """<!DOCTYPE html>
 <style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1d1d1f}
 h1{font-size:1.4rem}.card{border:1px solid #ccc;border-radius:8px;padding:1rem 1.25rem;margin:1rem 0}
-.row{display:flex;align-items:center;gap:.75rem;margin:.4rem 0}.row span.l{width:9rem}
+.row{display:flex;align-items:center;gap:.75rem;margin:.4rem 0;border:0;padding:0}.row .l{float:left;width:9rem;padding:0}
 .row label{display:inline-flex;align-items:center;gap:.2rem}button{font:inherit;padding:.5rem 1rem}
 .text{font-style:italic;color:#444}.muted{color:#666;font-size:.9rem}
 </style></head><body>
@@ -58,8 +58,8 @@ function start(){who=document.getElementById("who").value.trim();if(!who){alert(
 function show(){const t=TRIALS[order[index]],el=document.getElementById("trial");el.hidden=false;
   el.innerHTML=`<p class="muted">Clip ${index+1} of ${TRIALS.length}</p><p class="text"></p>
  <audio controls preload="auto" src="audio/${t.token}.wav" style="width:100%"></audio>`+
- DIMS.map(d=>`<div class="row"><span class="l">${d[0].toUpperCase()+d.slice(1)}</span>`+[1,2,3,4,5].map(v=>
- `<label><input type="radio" name="${d}" value="${v}">${v}</label>`).join("")+`</div>`).join("")+
+ DIMS.map(d=>`<fieldset class="row"><legend class="l">${d[0].toUpperCase()+d.slice(1)}</legend>`+[1,2,3,4,5].map(v=>
+ `<label><input type="radio" name="${d}" value="${v}">${v}</label>`).join("")+`</fieldset>`).join("")+
   `<p><button onclick="next()">Next</button></p>`;el.querySelector(".text").textContent=`“${t.text}”`;}
 function next(){const t=TRIALS[order[index]],a={token:t.token,position:index};
  for(const d of DIMS){const v=document.querySelector(`input[name=${d}]:checked`);if(!v){alert("Rate every scale");return;}a[d]=+v.value;}

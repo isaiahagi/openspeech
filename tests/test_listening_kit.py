@@ -50,5 +50,11 @@ class ListeningKitTests(unittest.TestCase):
         self.assertFalse((self.root / "kit-out").exists())
 
 
+    def test_each_rating_scale_is_a_labelled_group(self):
+        page = (self.build("--systems", "voice") / "kit" / "index.html").read_text(encoding="utf-8")
+        self.assertIn('<fieldset class="row"><legend', page)
+        self.assertNotIn("Hello </script>", page)  # prompt text cannot close the script element
+
+
 if __name__ == "__main__":
     unittest.main()
