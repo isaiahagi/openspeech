@@ -96,7 +96,10 @@ class Engine:
         for path in self.args.checkpoint_root.rglob("*.pt"):
             if "hifigan" in path.parts:
                 continue
-            stat = path.stat()
+            try:
+                stat = path.stat()
+            except OSError:  # removed or replaced while a trainer was saving
+                continue
             items.append({"path": display_path(path), "group": path.parent.name,
                           "name": path.stem, "mib": round(stat.st_size / 1024**2, 1),
                           "modified": stat.st_mtime, "selected": path.resolve() in chosen})

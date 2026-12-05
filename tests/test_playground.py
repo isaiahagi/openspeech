@@ -50,6 +50,13 @@ class PlaygroundTests(unittest.TestCase):
                 self.assertEqual(server.default_checkpoint(self.root), (self.root / "latest.pt").resolve())
 
 
+class ScanRaceTests(unittest.TestCase):
+    def test_a_checkpoint_removed_during_the_scan_is_skipped(self):
+        gone = server.ROOT / "checkpoints" / "run" / "removed-meanwhile.pt"
+        root = mock.Mock(rglob=lambda pattern: [gone] if pattern == "*.pt" else [])
+        self.assertEqual(server.Engine(argparse.Namespace(checkpoint_root=root)).checkpoints(), [])
+
+
 class OutsideRepositoryTests(unittest.TestCase):
     def test_a_checkpoint_root_outside_the_repository_works(self):
         with tempfile.TemporaryDirectory() as folder:
