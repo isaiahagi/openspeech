@@ -46,6 +46,20 @@ class InferenceArgumentTests(ScriptTestCase):
             "--text", "hi", "--output", self.root / "out.wav", "--checkpoint", self.file("bad.pt"),
             "--vocoder-checkpoint", self.file("g"), "--vocoder-config", self.file("c.json")], "bad.pt")
 
+class SynthesizePromptsArgumentTests(ScriptTestCase):
+    def arguments(self) -> list:
+        return ["--checkpoint", self.file("a.pt"), "--system", "candidate", "--output", self.root / "bench",
+                "--vocoder", self.file("g"), "--vocoder-config", self.file("c.json"),
+                "--prompts", self.file("p.json")]
+
+    def test_threads_and_missing_files_are_checked_first(self):
+        from scripts import synthesize_prompts
+
+        self.assert_cli_error(synthesize_prompts.main, [*self.arguments(), "--threads", "0"], "--threads")
+        arguments = self.arguments()
+        arguments[arguments.index("--vocoder") + 1] = self.root / "absent"
+        self.assert_cli_error(synthesize_prompts.main, arguments, "Missing vocoder weights")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -11,7 +11,7 @@ from time import perf_counter
 
 import torch
 
-from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, sha256_file
+from benchmarks.common import SynthesisRecorder, file_megabytes, load_prompts, safe_label, sha256_file
 from openspeech.config import AudioConfig, ModelConfig
 from openspeech.models import OpenSpeech
 from openspeech.tokenizer import EnglishPhonemizer, SILENCE, Vocabulary
@@ -45,6 +45,13 @@ def main() -> None:
     corrections.add_argument("--mel-postfilter", type=Path)
     parser.add_argument("--adapter-strength", type=float, default=0.5)
     args = parser.parse_args()
+    if args.threads < 1:
+        parser.error("--threads must be positive")
+    for label, path in (("checkpoint", args.checkpoint), ("vocoder weights", args.vocoder),
+                        ("vocoder config", args.vocoder_config), ("prompt file", args.prompts),
+                        ("mel adapter", args.mel_adapter), ("mel postfilter", args.mel_postfilter)):
+        if path is not None and not path.is_file():
+            parser.error(f"Missing {label}: {path}")
     torch.set_num_threads(args.threads)
     started = perf_counter()
     state = load_checkpoint(args.checkpoint)
