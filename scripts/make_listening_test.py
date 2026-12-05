@@ -102,7 +102,8 @@ def main() -> None:
             wave, rate = sf.read(args.benchmark / system / "raw" / f"{item['id']}.wav", dtype="float32")
             trials.append((system, item["id"], item["text"], wave, rate))
     if args.anchors:
-        texts = dict(line.split("|")[0::2] for line in (args.anchors / "metadata.csv").read_text(encoding="utf-8").splitlines())
+        rows = (args.anchors / "metadata.csv").read_text(encoding="utf-8-sig").splitlines()
+        texts = dict(line.split("|")[0::2] for line in rows if line.strip())
         for clip in ANCHORS:
             wave, rate = sf.read(args.anchors / "wavs" / f"{clip}.wav", dtype="float32")
             trials.append(("human-reference-ljspeech", clip, texts[clip], wave, rate))
