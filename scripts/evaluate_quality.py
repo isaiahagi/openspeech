@@ -60,6 +60,10 @@ def evaluate(args: argparse.Namespace) -> None:
     clips = json.loads(args.fixed.read_text(encoding="utf-8"))
     if clips.keys() != {"seen", "held_out"} or not any(clips.values()):
         raise ValueError("Evaluation list must include seen and held_out groups and at least one clip")
+    for group, split in (("seen", "train"), ("held_out", "validation")):
+        for key in clips[group]:
+            if key not in manifest["splits"][split] or (key in train_ids) != (group == "seen"):
+                raise ValueError(f"{key} violates {group} split")
     vocoder = HiFiGAN(args.vocoder, args.vocoder_config, config.audio)
     # Create the folder only once the inputs load, so a failed start can be rerun as is.
     args.output.mkdir(parents=True, exist_ok=False)
@@ -69,8 +73,6 @@ def evaluate(args: argparse.Namespace) -> None:
     for split, group in (("train", "seen"), ("validation", "held_out")):
         dataset = CachedSpeech(args.cache, manifest, split, config)
         for key in clips[group]:
-            if (key in train_ids) != (group == "seen"):
-                raise ValueError(f"{key} violates {group} split")
             example = dataset[dataset.ids.index(key)]
             outputs, timings = conditioning_grid(model, example, args.modes)
             aligned = outputs["reference"]

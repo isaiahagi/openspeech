@@ -38,6 +38,13 @@ class EvaluationSetupTests(unittest.TestCase):
             self.evaluate({"seen": [self.seen], "held_out": [self.held_out]})
         self.assertFalse((self.root / "out").exists())
 
+    def test_a_misplaced_or_unknown_clip_is_rejected_before_loading_anything(self):
+        for clips in ({"seen": [self.held_out], "held_out": []}, {"seen": [], "held_out": [self.seen]},
+                      {"seen": ["LJ999-0001"], "held_out": []}):
+            with self.subTest(clips=clips), self.assertRaisesRegex(ValueError, "violates"):
+                self.evaluate(clips)
+        self.assertFalse((self.root / "out").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
