@@ -27,7 +27,7 @@ function renderInfo(info, status) {
   const rows = [];
   if (info) {
     rows.push(["Checkpoint", `${info.group}/${info.name}${info.selected ? " (selected)" : ""}`]);
-    rows.push(["Optimizer updates", number(info.updates)]);
+    rows.push(["Optimizer updates", info.updates == null ? "—" : number(info.updates)]);
     rows.push(["Model version", `OpenSpeech ${info.package_version} · checkpoint format ${info.checkpoint_version}`]);
     rows.push(["Parameters", `${number(info.acoustic_parameters)} acoustic + ${number(info.vocoder_parameters)} vocoder`]);
     rows.push(["Vocoder", info.vocoder]);
