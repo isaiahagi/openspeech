@@ -20,6 +20,7 @@ import gc
 import hashlib
 import io
 import json
+import os
 import re
 import sys
 import threading
@@ -356,6 +357,11 @@ def make_handler(engine: Engine):
     return Handler
 
 
+class PlaygroundServer(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second server silently share a busy port.
+    allow_reuse_address = os.name != "nt"
+
+
 def default_checkpoint(root: Path) -> Path:
     """The most recently written selected.json under the checkpoint root wins."""
     for marker in sorted(root.rglob("selected.json"), key=lambda p: p.stat().st_mtime, reverse=True):
@@ -398,8 +404,11 @@ def main() -> None:
     except (psutil.Error, AttributeError):
         pass
     engine = Engine(args)
+    try:
+        server = PlaygroundServer((args.host, args.port), make_handler(engine))
+    except OSError as error:
+        parser.error(f"Cannot listen on {args.host}:{args.port} ({error}); is a playground already running?")
     threading.Thread(target=engine.unload_when_idle, daemon=True).start()
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(engine))
     print(f"OpenSpeech Playground on http://{args.host}:{args.port}  "
           f"(default {display_path(args.default_checkpoint_path)}; model loads on first use)", flush=True)
     try:

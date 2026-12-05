@@ -211,6 +211,19 @@ class PlaygroundArgumentTests(ScriptTestCase):
             with self.subTest(flag=flag):
                 self.assert_cli_error(server.main, [flag, value], flag)
 
+    def test_a_busy_port_is_reported(self):
+        import socket
+
+        from playground import server
+
+        with socket.socket() as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen()
+            argv = ["--port", busy.getsockname()[1], "--checkpoint", self.file("a.pt"),
+                    "--vocoder", self.file("g"), "--vocoder-config", self.file("c.json")]
+            with patch.object(server.psutil, "Process"):  # do not lower this test run's priority
+                self.assert_cli_error(server.main, argv, "already running")
+
 
 if __name__ == "__main__":
     unittest.main()
