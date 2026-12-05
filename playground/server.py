@@ -381,6 +381,10 @@ def main() -> None:
                         help="RAM that must stay free for other work after loading or generating")
     parser.add_argument("--idle-unload-minutes", type=float, default=5)
     args = parser.parse_args()
+    if args.threads < 1 or args.min_free_mib < 0 or not args.idle_unload_minutes > 0:
+        parser.error("--threads and --idle-unload-minutes must be positive; --min-free-mib cannot be negative")
+    if not 0 <= args.port <= 65535:
+        parser.error("--port must be between 0 and 65535")
     args.checkpoint_root = args.checkpoint_root.resolve()
     args.default_checkpoint_path = (args.checkpoint.resolve() if args.checkpoint
                                     else default_checkpoint(args.checkpoint_root))

@@ -202,6 +202,15 @@ class TrainingThroughputTests(ScriptTestCase):
         with self.assertRaisesRegex(ValueError, "at least 3 batches"):
             benchmark_training.run(train_set, [100, 100], config, threads, "bucket", 1000, 4)
 
+class PlaygroundArgumentTests(ScriptTestCase):
+    def test_impossible_settings_are_rejected_at_startup(self):
+        from playground import server
+
+        for flag, value in (("--threads", "0"), ("--min-free-mib", "-1"), ("--idle-unload-minutes", "0"),
+                            ("--port", "70000")):
+            with self.subTest(flag=flag):
+                self.assert_cli_error(server.main, [flag, value], flag)
+
 
 if __name__ == "__main__":
     unittest.main()
