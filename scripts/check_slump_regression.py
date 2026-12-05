@@ -23,7 +23,7 @@ def check_report(results: Path, system: str, rules: dict) -> dict:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Check a Slump candidate for known word-error regressions.")
+    parser = argparse.ArgumentParser(description="Check a Monsoon candidate for known word-error regressions.")
     parser.add_argument("results", type=Path, help="Benchmark results CSV with its matching JSON summary beside it")
     parser.add_argument("--system", required=True)
     parser.add_argument("--rules", type=Path, default=Path("configs/slump_regression.json"))

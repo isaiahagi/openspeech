@@ -79,7 +79,7 @@ Single-prompt categories have no confidence interval; use them to find
 failure examples, not to make broad claims. The complete matched comparison
 still comes first in the JSON.
 
-### Slump's fixed regression check
+### Monsoon v1's fixed regression check
 
 After scoring the 12-prompt Kokoro challenge with the pinned Whisper
 recognizer, run:

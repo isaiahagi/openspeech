@@ -2,7 +2,7 @@
 
 Where OpenSpeech is headed. Plans change, nothing here is a promise or a date.
 
-**Current version:** `v0.2.0.dev0` · experimental
+**Current version:** `v0.2.0.dev0` · experimental · **Model:** Monsoon v1
 
 ---
 

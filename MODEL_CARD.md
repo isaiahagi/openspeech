@@ -1,9 +1,9 @@
-# Slump 1.0 model card
+# Monsoon v1 model card
 
 | Field | Specification |
 | --- | --- |
 | Project | OpenSpeech, independent open-source AI research |
-| Model name | Slump 1.0 |
+| Model name | Monsoon v1 (called Slump 1.0 in earlier research logs and file names) |
 | Software version | OpenSpeech 0.2.0.dev0 (development; no model release or distributed weights) |
 | Repository | [isaiahagi/openspeech](https://github.com/isaiahagi/openspeech) |
 | Status | Experimental research implementation. See the [natural-speech log](research/experiments/003-natural-speech.md) for measured results |

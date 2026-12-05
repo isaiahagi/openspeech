@@ -1,153 +1,138 @@
-<p align="center">
-  <img src="assets/logo.svg" alt="OpenSpeech" width="120" />
+<div align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="assets/logo-white.png">
+<img src="assets/logo-black.png" alt="Crescent moon logo" width="112">
+</picture>
+<h1>OpenSpeech</h1>
+<p><strong>Monsoon v1</strong> · open-source neural text-to-speech that runs on a CPU</p>
+<p>
+<img alt="Version 0.2.0.dev0" src="https://img.shields.io/badge/version-0.2.0.dev0-111111?style=flat-square">
+<img alt="Status: experimental" src="https://img.shields.io/badge/status-experimental-111111?style=flat-square">
+<img alt="Python 3.10 to 3.12" src="https://img.shields.io/badge/python-3.10--3.12-111111?style=flat-square">
+<a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-111111?style=flat-square"></a>
 </p>
-<p align="center"><strong>OpenSpeech</strong></p>
-<p align="center">Slump 1.0 · Open-source neural text-to-speech that runs on a CPU.</p>
-<p align="center">
-  <img alt="Version" src="https://img.shields.io/badge/version-0.2.0.dev0-111111?style=flat-square" />
-  <img alt="Status" src="https://img.shields.io/badge/status-experimental-111111?style=flat-square" />
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10--3.12-111111?style=flat-square" />
-  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache%202.0-111111?style=flat-square" /></a>
+<p>
+<a href="#about">About</a> ·
+<a href="#current-development">Current development</a> ·
+<a href="#results">Results</a> ·
+<a href="#get-started">Get started</a> ·
+<a href="#roadmap">Roadmap</a>
 </p>
+</div>
 
-[![OpenSpeech](assets/banner.png)](#)
+<hr>
 
----
+<h2 id="about">About</h2>
+<p>OpenSpeech is an independent, open-source text-to-speech project. The goal is a small voice model that you can train and run on an ordinary computer, and that can be measured honestly against bigger TTS systems.</p>
+<p><strong>Monsoon v1</strong> is the name of its acoustic model: a compact FastSpeech 2-inspired network, trained from scratch, that predicts duration, pitch, voicing and energy. It speaks American English with a single voice.</p>
+<p align="center"><code>Text → Phonemes → Monsoon v1 → Mel spectrogram → HiFi-GAN → WAV</code></p>
+<p>OpenSpeech is the name of the project and the Python package. Monsoon v1 is a model name, not a claim that the software has reached a 1.0 release.</p>
+<blockquote>
+<p><strong>Heads up:</strong> no trained weights or audio are shipped yet. To hear Monsoon v1 today, you train it yourself.</p>
+</blockquote>
 
-### What it is
+<h2 id="current-development">Current development</h2>
+<p>OpenSpeech is experimental and under active work. Here is where things stand.</p>
+<table>
+<thead>
+<tr><th align="left">Area</th><th align="left">Status</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Training</strong></td><td>The full LJSpeech corpus is prepared (10,377 aligned clips) and training has reached 22,870 updates. The 6,000-update checkpoint is still the default, because the newer one did not beat it on the benchmarks.</td></tr>
+<tr><td><strong>Pauses and rhythm</strong></td><td>Pauses at punctuation are too short. A capped narration pause reduced word errors in <a href="research/experiments/011-capped-narration-pause.md">automated tests</a>, but remains opt-in.</td></tr>
+<tr><td><strong>Speed</strong></td><td>Smaller HiFi-GAN vocoders were <a href="research/experiments/004-phase-b-continuation.md">substantially faster in a CPU pilot</a>. V1 stays the default until their quality is confirmed.</td></tr>
+<tr><td><strong>Listening tests</strong></td><td>Not done yet. A blind listening kit exists, so no claim about how natural the voice sounds is made.</td></tr>
+</tbody>
+</table>
+<p>Every experiment is written up in <a href="research/experiments"><code>research/experiments/</code></a>. Logs and file names there that say "Slump" refer to the model now called Monsoon v1.</p>
 
-**Slump 1.0** is the name of the OpenSpeech acoustic model. It's a small
-FastSpeech 2-inspired model, trained from scratch for regular hardware.
-It predicts duration, pitch, voicing and energy. American English, single
-speaker. OpenSpeech remains the project and Python package name; Slump 1.0
-is a model name, not a claim that the project has shipped a 1.0 release.
+<h2 id="results">Results</h2>
+<p>Text-only synthesis on 36 development prompts, measured on the same PC with the same automated scorer. Lower is better in every column.</p>
+<table>
+<thead>
+<tr><th align="left">System</th><th align="right">Word error</th><th align="right">Character error</th><th align="right">Real-time factor</th><th align="right">Peak RAM</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Monsoon v1</strong> (full corpus, 6,000 updates)</td><td align="right"><strong>2.3%</strong></td><td align="right"><strong>1.1%</strong></td><td align="right">0.346</td><td align="right">641 MiB</td></tr>
+<tr><td>Kokoro-82M</td><td align="right">2.6%</td><td align="right">1.1%</td><td align="right">0.378</td><td align="right">1,407 MiB</td></tr>
+<tr><td>Piper LJSpeech medium</td><td align="right">4.0%</td><td align="right">1.3%</td><td align="right">0.038</td><td align="right">385 MiB</td></tr>
+</tbody>
+</table>
+<p><strong>How to read this:</strong> on these prompts Monsoon v1 is level with the others on automated intelligibility, not ahead. The gaps are a few words, and the same prompts were used to pick the checkpoint. On a <a href="research/experiments/009-slump-22870.md">separate 12-prompt challenge</a>, Kokoro made fewer word errors (1.6% vs 4.3%) while Monsoon v1 used less than half the peak RAM. Piper is far faster.</p>
+<p>Earlier runs: <a href="research/experiments/001-training-readiness.md">001</a>, <a href="research/experiments/002-speech-quality.md">002</a>, <a href="research/experiments/003-natural-speech.md">003</a>. Full details are in the <a href="MODEL_CARD.md">model card</a>.</p>
 
-```text
-Text → Phonemes → Acoustic model → Mel → HiFi-GAN → WAV
-```
-
-No weights or audio are shipped. You train it yourself.
-
-### Install
-
-Python 3.10–3.12, 64-bit. CPU PyTorch.
-
-```powershell
-py -3.11 -m venv .venv
+<h2 id="get-started">Get started</h2>
+<p>You need 64-bit Python 3.10–3.12. Everything runs on CPU PyTorch.</p>
+<h3>1. Install</h3>
+<pre lang="powershell"><code>py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-.\.venv\Scripts\python.exe -m pip install -e ".[readiness]"
-```
-
-The `readiness` extra pulls in eSpeak NG, the aligner and the memory monitor. Use the same eSpeak NG version everywhere (alignment, preprocessing, inference). Got CUDA? Install the matching PyTorch and train with `--device cuda`.
-
-### Quick start
-
-Grab a small LJSpeech subset, align it, build the cache:
-
-```powershell
-python scripts/fetch_ljspeech_subset.py
+.\.venv\Scripts\python.exe -m pip install -e ".[readiness]"</code></pre>
+<p>The <code>readiness</code> extra adds eSpeak NG, the aligner and the memory monitor. Use the same eSpeak NG version for alignment, preprocessing and inference. If you have CUDA, install the matching PyTorch and train with <code>--device cuda</code>.</p>
+<h3>2. Prepare a small dataset</h3>
+<pre lang="powershell"><code>python scripts/fetch_ljspeech_subset.py
 python scripts/align_ljspeech.py --dataset datasets/ljspeech-50 --output alignments/ljspeech-50
-python scripts/preprocess.py --config configs/openspeech_0.1.1_experiment.yaml --dataset datasets/ljspeech-50 --alignments alignments/ljspeech-50 --metadata alignments/ljspeech-50/accepted.csv --output cache/ljspeech-50
-```
+python scripts/preprocess.py --config configs/openspeech_0.1.1_experiment.yaml --dataset datasets/ljspeech-50 --alignments alignments/ljspeech-50 --metadata alignments/ljspeech-50/accepted.csv --output cache/ljspeech-50</code></pre>
+<h3>3. Train and evaluate</h3>
+<pre lang="powershell"><code>python scripts/train_quality.py --cache cache/ljspeech-50 --clips 16 --steps 1000 --interval 500 --milestones 100 300 --output checkpoints/quality-stage-a
+python scripts/evaluate_quality.py --checkpoint checkpoints/quality-stage-a/step-01000.pt --cache cache/ljspeech-50 --output samples/quality-stage-a --modes reference predicted_timing predicted_prosody free text</code></pre>
+<p>Continue a run with <code>--resume</code> (same config, cache and clip count). Training saves and pauses itself if system memory runs low, and logs to <code>telemetry.jsonl</code>.</p>
+<h3>4. Make it talk</h3>
+<p>You need a trained checkpoint and the upstream <a href="https://github.com/jik876/hifi-gan">HiFi-GAN V1</a> 22,050 Hz LJSpeech generator.</p>
+<pre lang="powershell"><code>python scripts/inference.py --text "Hello, I'm OpenSpeech." --output samples/hello.wav</code></pre>
+<p>Or use the <a href="playground/README.md">playground</a>, a local web page where you type text, play the result and download the WAV:</p>
+<pre lang="powershell"><code>python -m playground.server</code></pre>
 
-Train and evaluate:
-
-```powershell
-python scripts/train_quality.py --cache cache/ljspeech-50 --clips 16 --steps 1000 --interval 500 --milestones 100 300 --output checkpoints/quality-stage-a
-python scripts/evaluate_quality.py --checkpoint checkpoints/quality-stage-a/step-01000.pt --cache cache/ljspeech-50 --output samples/quality-stage-a --modes reference predicted_timing predicted_prosody free text
-```
-
-Resume with `--resume` (same config, cache and clip count). Training checkpoints and pauses itself if system memory runs low, and logs everything to `telemetry.jsonl`.
-
-Synthesize (needs a trained checkpoint and the upstream [HiFi-GAN V1](https://github.com/jik876/hifi-gan) 22,050 Hz LJSpeech generator):
-
-```powershell
-python scripts/inference.py --text "Hello, I'm OpenSpeech." --output samples/hello.wav
-```
-
-### Playground
-
-A minimal local web page to try a trained checkpoint: type text, play the result and download the WAV. It runs on `127.0.0.1` with OpenSpeech's own model, and new checkpoints show up without a restart. See [`playground/README.md`](playground/README.md).
-
-```powershell
-python -m playground.server
-```
-
-### Full corpus
-
-The full LJSpeech pipeline is resumable at every stage and logs every rejected clip. The train, dev and test splits are frozen in `configs/splits/`.
-
-```powershell
-python -m scripts.prepare_corpus verify
+<details>
+<summary><strong>Train on the full corpus</strong></summary>
+<p>Every stage is resumable and logs each rejected clip. The train, dev and test splits are frozen in <code>configs/splits/</code>.</p>
+<pre lang="powershell"><code>python -m scripts.prepare_corpus verify
 python -m scripts.prepare_corpus align --threads 6
 python -m scripts.prepare_corpus features --workers 3
-python -m scripts.prepare_corpus manifest
-```
+python -m scripts.prepare_corpus manifest</code></pre>
+</details>
 
-### Benchmark
-
-There are 64 standard prompts in `configs/eval_prompts.json`, including a sealed final set. Synthesis is text-only: no reference timing, pitch or pauses. One scorer runs the same pinned recognizers on every system and exports JSON and CSV.
-
-```powershell
-python -m scripts.synthesize_prompts --checkpoint checkpoints/phase-b/step-06000.pt --system openspeech-b6000 --output benchmark
+<details>
+<summary><strong>Run the benchmark</strong></summary>
+<p>There are 64 standard prompts in <code>configs/eval_prompts.json</code>, including a sealed final set. Synthesis uses text only, and one scorer runs the same pinned recognizers on every system.</p>
+<pre lang="powershell"><code>python -m scripts.synthesize_prompts --checkpoint checkpoints/phase-b/step-06000.pt --system openspeech-b6000 --output benchmark
 python -m scripts.score_benchmark benchmark
-python -m scripts.make_listening_test benchmark --systems openspeech-b6000 piper-ljspeech-medium kokoro-af_heart --output listening-kit
-```
+python -m scripts.make_listening_test benchmark --systems openspeech-b6000 piper-ljspeech-medium kokoro-af_heart --output listening-kit</code></pre>
+<p>Competitor setup is in <a href="benchmarks/README.md"><code>benchmarks/README.md</code></a>.</p>
+</details>
 
-Competitor setup is in [`benchmarks/README.md`](benchmarks/README.md).
+<h2>Specs</h2>
+<table>
+<tbody>
+<tr><td><strong>Parameters</strong></td><td>7.12M acoustic + 13.93M HiFi-GAN V1</td></tr>
+<tr><td><strong>Sample rate</strong></td><td>22,050 Hz</td></tr>
+<tr><td><strong>Acoustic output</strong></td><td>80-bin log-mel</td></tr>
+<tr><td><strong>Vocoder</strong></td><td>HiFi-GAN V1 by default; compatible V2 and V3 for experiments</td></tr>
+<tr><td><strong>Tested on</strong></td><td>Ryzen 7 5700G, 16 GB RAM, Windows 11</td></tr>
+</tbody>
+</table>
 
-### Results
+<h2>Limitations</h2>
+<ul>
+<li>One speaker, American English only.</li>
+<li>No explicit punctuation modeling, and pauses at punctuation are too short.</li>
+<li>Short inputs only. There is no long-text segmentation.</li>
+<li>Out-of-vocabulary phones raise an error.</li>
+<li>Experimental research code, not production-ready.</li>
+</ul>
 
-These are text-only numbers on 36 dev prompts, all measured on the same PC with the same scorer. After one 2-hour session on the full corpus, OpenSpeech is level with the competitors on automated intelligibility. That's level, not better: the gaps are a few words, and the same prompts were used to pick the checkpoint.
+<h2 id="roadmap">Roadmap</h2>
+<ul>
+<li>✅ Acoustic model, preprocessing, training and HiFi-GAN integration</li>
+<li>✅ Full LJSpeech alignment, features and frozen splits</li>
+<li>✅ Text-only benchmark with competitor baselines</li>
+<li>⏳ Full-corpus training and quality evaluation</li>
+<li>⏳ Human listening evaluation</li>
+<li>🔜 Desktop app, website and APIs</li>
+</ul>
+<p>See the full <a href="ROADMAP.md">roadmap</a>. Plans can change.</p>
 
-| System | WER | CER | RTF | Peak RAM |
-| --- | --- | --- | --- | --- |
-| OpenSpeech, 1,252 updates | 25.6% | 14.0% | n/a | n/a |
-| OpenSpeech, 10,000 updates (585 clips) | 9.1% | 3.7% | 0.345 | 671 MiB |
-| **OpenSpeech, full corpus + 6,000 updates** | **2.3%** | **1.1%** | 0.346 | 641 MiB |
-| Piper LJSpeech medium | 4.0% | 1.3% | 0.038 | 385 MiB |
-| Kokoro-82M | 2.6% | 1.1% | 0.378 | 1,407 MiB |
+<h2>Contributing</h2>
+<p>Ideas, bug reports and pull requests are welcome. Start with <a href="CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
 
-Training on the full corpus (9,803 clips, 17.5 h) also fixed the pitch overfitting seen on the one-hour subset. Pauses are still too short, and human listening ratings are pending. Details are in [003 natural speech](research/experiments/003-natural-speech.md), with earlier runs in [002](research/experiments/002-speech-quality.md) and [001](research/experiments/001-training-readiness.md).
-
-The [Phase B continuation](research/experiments/004-phase-b-continuation.md)
-also tests smaller HiFi-GAN generators. V2 made the same acoustic checkpoint
-substantially faster in a CPU pilot. The default remains V1 until the new
-quality and same-host competitor comparisons are complete.
-
-The [latest Slump vs. Kokoro rerun](research/experiments/009-slump-22870.md)
-reports both the original prompts and the separate challenge. Kokoro
-had fewer word errors on the challenge; Slump used less peak RAM.
-
-### Specs
-
-| | |
-| --- | --- |
-| Parameters | 7.12M acoustic + 13.93M HiFi-GAN V1 |
-| Sample rate | 22,050 Hz |
-| Output | 80-bin log-mel |
-| Vocoder | HiFi-GAN V1 by default; compatible upstream V2 and V3 for experiments |
-| Tested on | Ryzen 7 5700G, 16 GB RAM, Windows 11 |
-
-### Limitations
-
-- Single speaker, American English only.
-- No explicit punctuation modeling. Short inputs only, no long-text segmentation.
-- Out-of-vocabulary phones throw an error.
-- Early in full-corpus training. Pauses at punctuation are too short.
-
-### Roadmap
-
-- [x] Acoustic model, preprocessing and training
-- [x] HiFi-GAN integration
-- [x] Forced alignment on a pilot subset
-- [x] Small-subset training, resume and first synthesis
-- [x] Memory-safe long training, text-only benchmark and competitor baselines
-- [x] Full LJSpeech download and frozen splits
-- [x] Full-corpus alignment and features (10,377 clips)
-- [ ] Phase B full-corpus training (first 2-hour session done, continuing)
-- [ ] Human listening evaluation
-
-### License
-
-Apache 2.0. See [MODEL_CARD.md](MODEL_CARD.md) and [NOTICE](NOTICE) for third-party assets.
+<h2>License</h2>
+<p><a href="LICENSE">Apache 2.0</a>. Third-party models, data and dependencies keep their own terms; see the <a href="MODEL_CARD.md">model card</a> and <a href="NOTICE">NOTICE</a>.</p>
