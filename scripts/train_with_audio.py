@@ -54,7 +54,10 @@ def train(args: argparse.Namespace) -> None:
         raise ValueError("Remove the existing stop request before starting")
     root = current_path.parent
     lock = root / ".train-with-audio.lock"
-    lock.touch(exist_ok=False)
+    try:
+        lock.touch(exist_ok=False)
+    except FileExistsError:
+        raise ValueError(f"Another run holds {lock}. If none is running, delete that file and retry.") from None
     try:
         if current % MILESTONE == 0:
             validation_audio(args, current_path, current)

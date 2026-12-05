@@ -35,3 +35,14 @@ class TrainingAudioTests(unittest.TestCase):
             self.assertIn(root / "step-19000.pt", events[1][1])
             self.assertIn(root / "step-20000.pt", events[2][1])
             self.assertFalse((root / ".train-with-audio.lock").exists())
+
+    def test_a_stale_lock_is_explained_and_left_in_place(self):
+        with TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            (root / "step-05000.pt").touch()
+            lock = root / ".train-with-audio.lock"
+            lock.touch()
+            args = Namespace(resume=root / "step-05000.pt", steps=10000, stop_file=root / "stop")
+            with self.assertRaisesRegex(ValueError, "delete that file"):
+                train_with_audio.train(args)
+            self.assertTrue(lock.exists())
