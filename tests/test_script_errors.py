@@ -184,5 +184,24 @@ class ReconstructCommandTests(ScriptTestCase):
                               "Missing reference audio")
 
 
+class TrainingThroughputTests(ScriptTestCase):
+    def test_too_few_timed_batches_are_rejected(self):
+        from types import SimpleNamespace
+
+        import torch
+
+        from openspeech.config import load_config
+        from scripts import benchmark_training
+
+        self.assert_cli_error(benchmark_training.main, ["--cache", self.root, "--output", self.root / "o.json",
+                                                        "--updates", "0"], "--updates")
+        config = load_config(Path(__file__).resolve().parents[1] / "configs" / "openspeech_0.1.yaml")
+        train_set = SimpleNamespace(vocabulary=SimpleNamespace(symbols=["<pad>", "<sil>"]))
+        threads = torch.get_num_threads()
+        self.addCleanup(torch.set_num_threads, threads)
+        with self.assertRaisesRegex(ValueError, "at least 3 batches"):
+            benchmark_training.run(train_set, [100, 100], config, threads, "bucket", 1000, 4)
+
+
 if __name__ == "__main__":
     unittest.main()
