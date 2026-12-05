@@ -31,6 +31,27 @@ press **Rescan**. No restart or rebuild is needed. A checkpoint named in any
 newest valid selection under `checkpoints/`, not the latest training step.
 Use `--checkpoint` to pick a different default explicitly.
 
+## HTTP API
+
+The page uses a small JSON API, which scripts on the same computer can use too.
+`POST` requests need `Content-Type: application/json`.
+
+| Request | Body | Response |
+| --- | --- | --- |
+| `GET /api/status` | | Loaded model, memory and limits |
+| `GET /api/checkpoints` | | Checkpoints found under the root |
+| `POST /api/load` | `{"checkpoint": "checkpoints/..."}` | Details of the loaded model |
+| `POST /api/synthesize` | `{"text": "..."}` | WAV audio; timings in the `X-OpenSpeech-Meta` header |
+| `POST /api/unload` | `{}` | Status after freeing the model |
+
+Errors are JSON with an `error` message: 400 for invalid input, 403 for an
+unrecognized host, 413 or 415 for a bad request body, 503 when free memory is
+too low, and 500 for anything unexpected (the console shows the traceback).
+
+```powershell
+Invoke-WebRequest http://127.0.0.1:7860/api/synthesize -Method Post -ContentType application/json -Body '{"text": "Hello there."}' -OutFile hello.wav
+```
+
 ## Memory and CPU safety
 
 The playground is designed to run alongside training and preprocessing:
