@@ -181,12 +181,15 @@ def main() -> None:
     scorer = sub.add_parser("score")
     scorer.add_argument("directory", type=Path)
     args = parser.parse_args()
-    if args.action == "build":
-        build(args.benchmark, args.output, *args.systems)
-    else:
-        report = json.dumps(score(args.directory), indent=2) + "\n"
-        (args.directory / "results.json").write_text(report, encoding="utf-8")
-        print(report, end="")
+    try:
+        if args.action == "build":
+            build(args.benchmark, args.output, *args.systems)
+        else:
+            report = json.dumps(score(args.directory), indent=2) + "\n"
+            (args.directory / "results.json").write_text(report, encoding="utf-8")
+            print(report, end="")
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        parser.error(f"{type(error).__name__}: {error}")
 
 
 if __name__ == "__main__":

@@ -99,5 +99,14 @@ class CompareBenchmarkTests(ScriptTestCase):
         self.assertTrue(output.is_file())
 
 
+class ListeningABCommandTests(ScriptTestCase):
+    def test_a_missing_kit_or_benchmark_is_reported(self):
+        from scripts import listening_ab
+
+        self.assert_cli_error(listening_ab.main, ["score", self.root / "absent"], "key.json")
+        self.assert_cli_error(listening_ab.main, ["build", self.root / "absent", "--output", self.root / "kit",
+                                                  "--systems", "a", "b"], "synthesis.json")
+
+
 if __name__ == "__main__":
     unittest.main()
