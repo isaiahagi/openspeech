@@ -18,5 +18,16 @@ class CurrencyExpansionTests(unittest.TestCase):
         self.assertEqual(expand_text("Only $0.01"), "Only 1 cent")
 
 
+class PhoneNumberTests(unittest.TestCase):
+    def test_ten_digit_numbers_are_spelled_completely(self):
+        spoken = "five five five, one two three, four five six seven"
+        self.assertEqual(expand_text("Call 555-123-4567 now"), f"Call {spoken} now")
+        self.assertEqual(expand_text("Call (555) 123-4567 now"), f"Call {spoken} now")
+        self.assertEqual(expand_text("Call 1-555-123-4567."), f"Call one, {spoken}.")
+
+    def test_seven_digit_numbers_are_unchanged_in_behavior(self):
+        self.assertEqual(expand_text("Dial 867-5309"), "Dial eight six seven, five three zero nine")
+
+
 if __name__ == "__main__":
     unittest.main()

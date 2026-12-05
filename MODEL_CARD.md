@@ -85,7 +85,7 @@ phones). On 36 development prompts:
   Naturalness is unmeasured.
 - Errors cluster in dense consonant clusters, sibilant sequences, rare words
   and short function words.
-- Text expansion is rule-based. It covers currency, years, seven-digit phone
+- Text expansion is rule-based. It covers currency, years, North American phone
   numbers and street abbreviations. Other numbers and written forms are
   left to eSpeak's own reading.
 - WER, CER and PER are automated intelligibility proxies on small samples,
