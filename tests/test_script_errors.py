@@ -1,0 +1,44 @@
+"""Command-line mistakes should produce a short message, not a traceback."""
+
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+
+
+class ScriptTestCase(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def file(self, name: str, content: str = "x") -> Path:
+        path = self.root / name
+        path.write_text(content, encoding="utf-8")
+        return path
+
+    def assert_cli_error(self, main, argv: list, message: str) -> None:
+        errors = StringIO()
+        with patch.object(sys, "argv", ["script", *map(str, argv)]), redirect_stderr(errors), \
+                redirect_stdout(StringIO()), self.assertRaises(SystemExit) as stopped:
+            main()
+        self.assertEqual(stopped.exception.code, 2, errors.getvalue())
+        self.assertIn(message, errors.getvalue())
+
+
+class InferenceArgumentTests(ScriptTestCase):
+    def test_adapter_mistakes_stop_before_any_model_loads(self):
+        from scripts import inference
+
+        common = ["--text", "hi", "--output", self.root / "out.wav", "--checkpoint", self.file("a.pt"),
+                  "--vocoder-checkpoint", self.file("g"), "--vocoder-config", self.file("c.json")]
+        self.assert_cli_error(inference.main, [*common, "--adapter-strength", "2"], "--adapter-strength")
+        for flag in ("--mel-adapter", "--mel-postfilter"):
+            self.assert_cli_error(inference.main, [*common, flag, self.root / "absent"], "missing")
+
+
+if __name__ == "__main__":
+    unittest.main()

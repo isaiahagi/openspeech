@@ -55,10 +55,13 @@ def main() -> None:
         parser.error("--cpu-threads must be positive")
     if not 0.75 <= args.speaking_rate <= 1.25:
         parser.error("--speaking-rate must be between 0.75 and 1.25")
+    if not 0 < args.adapter_strength <= 1:
+        parser.error("--adapter-strength must be in (0, 1]")
     for label, path in (("Trained acoustic checkpoint", args.checkpoint),
                         ("HiFi-GAN weights", args.vocoder_checkpoint),
-                        ("HiFi-GAN config", args.vocoder_config)):
-        if not path.is_file():
+                        ("HiFi-GAN config", args.vocoder_config),
+                        ("Mel adapter", args.mel_adapter), ("Mel postfilter", args.mel_postfilter)):
+        if path is not None and not path.is_file():
             parser.error(f"{label} missing: {path}")
     torch.set_num_threads(args.cpu_threads)
     state = load_checkpoint(args.checkpoint)
