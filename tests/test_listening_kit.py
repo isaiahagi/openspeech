@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -40,6 +40,14 @@ class ListeningKitTests(unittest.TestCase):
         output = self.build("--systems", "voice", "--anchors", str(anchors))
         key = json.loads((output / "key.json").read_text(encoding="utf-8"))
         self.assertEqual(len(key["clips"]), 1 + len(make_listening_test.ANCHORS))
+
+
+    def test_an_unknown_system_is_named(self):
+        errors = StringIO()
+        with redirect_stderr(errors), self.assertRaises(SystemExit):
+            self.build("--systems", "typo")
+        self.assertIn("typo: no synthesis.json", errors.getvalue())
+        self.assertFalse((self.root / "kit-out").exists())
 
 
 if __name__ == "__main__":

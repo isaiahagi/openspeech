@@ -89,7 +89,10 @@ def main() -> None:
     trials, key = [], {}
     expected = None
     for system in args.systems:
-        summary = json.loads((args.benchmark / system / "synthesis.json").read_text(encoding="utf-8"))
+        manifest = args.benchmark / system / "synthesis.json"
+        if not manifest.is_file():
+            parser.error(f"{system}: no synthesis.json in {args.benchmark}")
+        summary = json.loads(manifest.read_text(encoding="utf-8"))
         chosen = [i for i in summary["items"] if (i["id"] in args.prompts if args.prompts else i["set"] == "showcase")]
         validate_prompt_ids(chosen)
         prompts = {item["id"]: (item["text"], item["set"], item["category"]) for item in chosen}
