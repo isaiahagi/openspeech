@@ -35,3 +35,16 @@ class ListeningABTests(unittest.TestCase):
             self.assertEqual(report["first_preference"], 1.0)
             self.assertIsNone(report["interval_95"])
             self.assertIsNone(report["official_elo"])
+
+class ListeningABFailureTests(unittest.TestCase):
+    def test_an_invalid_clip_leaves_no_partial_kit(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            for system, level in (("a", 0.2), ("b", 0.0)):  # system b is silent, so the build fails
+                recorder = SynthesisRecorder(root / "bench", system, {})
+                recorder.add({"id": "one", "text": "one", "set": "dev", "category": "short"},
+                             np.full(2205, level), 22050, 0.1)
+                recorder.finish(0.1)
+            with self.assertRaisesRegex(ValueError, "Invalid mono WAV"):
+                build(root / "bench", root / "kit", "a", "b")
+            self.assertEqual([item.name for item in root.iterdir()], ["bench"])

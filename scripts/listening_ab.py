@@ -2,6 +2,7 @@ import argparse
 import json
 import secrets
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import librosa
 import numpy as np
@@ -92,12 +93,23 @@ def build(source: Path, destination: Path, first: str, second: str) -> None:
         prompts.append({item["id"]: (item["text"], item["set"], item["category"]) for item in items})
     if not prompts[0] or prompts[0] != prompts[1]:
         raise ValueError("Systems must cover the same prompts and text")
+    if destination.exists():
+        raise FileExistsError(f"{destination} exists; use a new folder")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    # Assemble beside the target and rename at the end, so a bad WAV leaves no half-built kit.
+    with TemporaryDirectory(prefix=".listening-", dir=destination.parent) as temporary:
+        staging = Path(temporary) / "kit-root"
+        count = _write_kit(source, staging, systems, prompts[0])
+        staging.rename(destination)
+    print(f"Built {count} blind pairs in {destination / 'kit'}")
+
+
+def _write_kit(source: Path, destination: Path, systems: list[str], prompts: dict) -> int:
     kit_id = secrets.token_hex(8)
     entries, key = [], {}
     audio_dir = destination / "kit" / "audio"
-    destination.mkdir(parents=True, exist_ok=False)
     audio_dir.mkdir(parents=True)
-    for prompt, (text, _, _) in sorted(prompts[0].items()):
+    for prompt, (text, _, _) in sorted(prompts.items()):
         tokens = {}
         for system in systems:
             wave, rate = sf.read(source / system / "raw" / f"{prompt}.wav", dtype="float32")
@@ -115,7 +127,7 @@ def build(source: Path, destination: Path, first: str, second: str) -> None:
     (destination / "key.json").write_text(json.dumps({"kit": kit_id, "systems": systems, "pairs": key}),
                                            encoding="utf-8")
     (destination / "votes").mkdir()
-    print(f"Built {len(entries)} blind pairs in {destination / 'kit'}")
+    return len(entries)
 
 
 def count_ballot(ballot: dict, key: dict) -> tuple[int, int, int]:
