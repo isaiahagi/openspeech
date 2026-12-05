@@ -78,9 +78,11 @@ python -m scripts.evaluate_quality --checkpoint checkpoints/quality-stage-a/step
 <p>Continue a run with <code>--resume</code> (same config, cache and clip count). Training saves and pauses itself if system memory runs low, and logs to <code>telemetry.jsonl</code>.</p>
 <h3>4. Make it talk</h3>
 <p>You need a trained checkpoint and the upstream <a href="https://github.com/jik876/hifi-gan">HiFi-GAN V1</a> 22,050 Hz LJSpeech generator.</p>
-<pre lang="powershell"><code>python -m scripts.inference --text "Hello, I'm OpenSpeech." --output samples/hello.wav</code></pre>
+<p>Save the generator as <code>checkpoints/hifigan/generator_v1</code> and its config as <code>checkpoints/hifigan/config_v1.json</code>. Then point at the checkpoint you trained:</p>
+<pre lang="powershell"><code>python -m scripts.inference --checkpoint checkpoints/quality-stage-a/step-01000.pt --text "Hello, I'm OpenSpeech." --output samples/hello.wav</code></pre>
+<p>A model trained on 16 clips knows only the phones in those clips, so some sentences are rejected until you train on more data.</p>
 <p>Or use the <a href="playground/README.md">playground</a>, a local web page where you type text, play the result and download the WAV:</p>
-<pre lang="powershell"><code>python -m playground.server</code></pre>
+<pre lang="powershell"><code>python -m playground.server --checkpoint checkpoints/quality-stage-a/step-01000.pt</code></pre>
 
 <details>
 <summary><strong>Train on the full corpus</strong></summary>
